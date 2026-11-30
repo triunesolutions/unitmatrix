@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import io
+import logging
+import math
 from collections import Counter
 from typing import Any
 
@@ -10,12 +12,14 @@ from openpyxl.styles import Alignment, Font
 
 from .sorting import natural_key
 
-# Bluebeam count markup. The annotation Subject carries the tag name itself, so the
-# Markups List identifies every tag instead of showing a generic "FLOOR UNIT" on every
-# row. Contents stay "<label>\r1" so Bluebeam's count summary still totals them.
-MARKUP_SIZE = 27.0
+# Subject groups floor-unit review markups; the Label field keeps each detected name.
 MARKUP_AUTHOR = "Unit Matrix"
+UNIT_SUBJECT = "FLOOR UNIT"
+MARKUP_ORANGE = (1.0, 0.48, 0.05)
+MARKUP_ORANGE_HEX = "#ff7a0d"
+MARKER_SIZE = 16.0
 UNNAMED = "?"
+logger = logging.getLogger(__name__)
 # A floor tag the manager placed under a unit plan by hand, marked the same way on screen.
 MANUAL_FONT = Font(color="C62828", bold=True)
 
@@ -37,11 +41,55 @@ def _floor(tag: dict[str, Any]) -> str:
     return str(tag.get("floor_level") or "").strip() or "Not identified"
 
 
+def _tag_marker_rect(tag: dict[str, Any], page: fitz.Page) -> fitz.Rect | None:
+    """Return a small filled-square marker centered on the detected or adjusted tag."""
+    tag_id = tag.get("tag_id", "?")
+    page_number = tag.get("page", "?")
+    try:
+        x = float(tag.get("adjusted_x", tag["x"]))
+        y = float(tag.get("adjusted_y", tag["y"]))
+        width, height = float(tag["w"]), float(tag["h"])
+        if not all(math.isfinite(value) for value in (x, y, width, height)):
+            raise ValueError("non-finite coordinate")
+        center_x, center_y = x + width / 2, y + height / 2
+        if not math.isfinite(center_x) or not math.isfinite(center_y):
+            raise ValueError("non-finite rectangle edge")
+        if width <= 0 or height <= 0:
+            raise ValueError("zero-size rectangle")
+        half = MARKER_SIZE / 2
+        box = fitz.Rect(center_x - half, center_y - half,
+                        center_x + half, center_y + half)
+        clipped = box & page.rect
+        if clipped.is_empty or clipped.width <= 0 or clipped.height <= 0:
+            raise ValueError("rectangle is empty after clipping to page")
+        # Square annotations extend one point beyond their stored rectangle for the
+        # stroke. Keep that rendered stroke inside the page edge as well.
+        stroke_inset = 1.1
+        if clipped.x0 <= page.rect.x0:
+            clipped.x0 = min(page.rect.x0 + stroke_inset, clipped.x1)
+        if clipped.y0 <= page.rect.y0:
+            clipped.y0 = min(page.rect.y0 + stroke_inset, clipped.y1)
+        if clipped.x1 >= page.rect.x1:
+            clipped.x1 = max(page.rect.x1 - stroke_inset, clipped.x0)
+        if clipped.y1 >= page.rect.y1:
+            clipped.y1 = max(page.rect.y1 - stroke_inset, clipped.y0)
+        if clipped.is_empty or clipped.width <= 0 or clipped.height <= 0:
+            raise ValueError("rectangle is empty after accounting for marker stroke")
+        if not all(math.isfinite(value) for value in clipped):
+            raise ValueError("non-finite clipped rectangle")
+        return clipped
+    except Exception as exc:
+        logger.warning("Skipping PDF tag marker (page=%r, tag=%r): %s",
+                       page_number, tag_id, exc)
+        return None
+
+
 def build_xlsx(tags: list[dict[str, Any]], units: list[dict[str, Any]] | None = None,
                merged: list[dict[str, Any]] | None = None,
                sheet_of: dict[int, str] | None = None,
                floor_summary: list[tuple[str, int]] | None = None,
-               unit_summary: list[tuple[str, int]] | None = None) -> bytes:
+               unit_summary: list[tuple[str, int]] | None = None,
+               multilevel_audit: list[dict[str, Any]] | None = None) -> bytes:
     """Four tabs: Unit Tags, Floor Tags, Floor Tags by Level & Sheet, Merged.
 
     `units` are the labels read off the unit-plan sheets, `merged` the grouped table from
@@ -114,6 +162,17 @@ def build_xlsx(tags: list[dict[str, Any]], units: list[dict[str, Any]] | None = 
                       sum(r["merged"] for r in rows_out if isinstance(r.get("merged"), int))])
     written.append(merge_tab)
 
+    audit = wb.create_sheet("Multilevel Audit")
+    audit.append(["Tag ID", "Floor Tag", "Page", "Base Qty", "Multiplier",
+                  "Calculated Qty", "Status", "Range", "Override",
+                  "Override Reason", "Double Count Confirmed"])
+    for row in multilevel_audit or []:
+        audit.append([row.get(key, "") for key in (
+            "Tag ID", "Floor Tag", "Page", "Base Qty", "Multiplier",
+            "Calculated Qty", "Status", "Range", "Override", "Override Reason",
+            "Double Count Confirmed")])
+    written.append(audit)
+
     for sheet in written:
         for cell in (*sheet[1], *sheet[sheet.max_row]):
             cell.font = bold
@@ -128,28 +187,81 @@ def build_xlsx(tags: list[dict[str, Any]], units: list[dict[str, Any]] | None = 
 
 
 def build_pdf(pdf_bytes: bytes, tags: list[dict[str, Any]],
-              units: list[dict[str, Any]] | None = None) -> bytes:
-    """A red Polygon count markup on every tag, its Subject set to the tag name.
+              units: list[dict[str, Any]] | None = None,
+              expanded_summary: list[tuple[str, int]] | None = None) -> bytes:
+    """Add an orange square marker and horizontal name caption per occurrence.
 
-    The unit labels from the unit-plan sheets get the same markup, on their drawing title.
+    These are ordinary review annotations. Revu's native Count measurement format is
+    application-specific and is not synthesized here.
     """
     with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
         for tag in list(tags) + list(units or []):
-            page_number = int(tag["page"])
+            try:
+                page_number = int(tag["page"])
+            except Exception:
+                logger.warning("Skipping PDF tag marker (page=%r, tag=%r): invalid page",
+                               tag.get("page", "?"), tag.get("tag_id", "?"))
+                continue
             if not 1 <= page_number <= len(doc):
+                logger.warning("Skipping PDF tag marker (page=%r, tag=%r): page outside PDF",
+                               tag.get("page", "?"), tag.get("tag_id", "?"))
                 continue
             name = label_of(tag)
             page = doc[page_number - 1]
-            cx = float(tag["x"]) + float(tag["w"]) / 2
-            cy = float(tag["y"]) + float(tag["h"]) / 2
-            half = MARKUP_SIZE / 2
-            cx = min(max(cx, half), page.rect.width - half)
-            cy = min(max(cy, half), page.rect.height - half)
-            points = [(cx - half, cy - half), (cx + half, cy - half),
-                      (cx + half, cy + half), (cx - half, cy + half), (cx - half, cy - half)]
-            annot = page.add_polygon_annot(points)
-            annot.set_colors(stroke=(1, 0, 0))
-            annot.set_border(width=1.5)
-            annot.set_info(title=MARKUP_AUTHOR, subject=name, content=f"{name}\r1")
-            annot.update()
+            box = _tag_marker_rect(tag, page)
+            if box is None:
+                continue
+
+            try:
+                marker = page.add_rect_annot(box)
+                marker.set_colors(stroke=MARKUP_ORANGE, fill=MARKUP_ORANGE)
+                marker.set_border(width=0.4)
+                marker.set_opacity(1.0)
+                marker.set_info(title=MARKUP_AUTHOR, subject=UNIT_SUBJECT, content=name)
+                doc.xref_set_key(marker.xref, "Label", fitz.get_pdf_str(name))
+                marker.update()
+
+                font_size = 9.0
+                label_height = font_size + 6.0
+                page_width = page.rect.width
+                label_width = min(max(box.width + 8, len(name) * font_size * 0.64 + 8),
+                                  220.0, page_width)
+                label_x0 = min(max(box.x1 + 3, page.rect.x0),
+                               page.rect.x1 - label_width)
+                label_y1 = box.y0 - 1.5
+                label_y0 = label_y1 - label_height
+                if label_y0 < page.rect.y0:
+                    label_y0 = box.y1 + 1.5
+                    label_y1 = label_y0 + label_height
+                label_y1 = min(label_y1, page.rect.y1)
+                label_y0 = max(page.rect.y0, label_y1 - label_height)
+                caption_box = fitz.Rect(label_x0, label_y0,
+                                        label_x0 + label_width, label_y1)
+                if (caption_box.is_empty or caption_box.width <= 0
+                        or caption_box.height <= 0
+                        or not all(math.isfinite(value) for value in caption_box)):
+                    logger.warning("Skipping PDF tag caption (page=%r, tag=%r): invalid caption rectangle",
+                                   tag.get("page", "?"), tag.get("tag_id", "?"))
+                    continue
+                caption = page.add_freetext_annot(
+                    caption_box, name, fontsize=font_size, fontname="Helv",
+                    text_color=(0.05, 0.05, 0.05), fill_color=(1.0, 1.0, 1.0),
+                    border_color=None, border_width=0, align=fitz.TEXT_ALIGN_LEFT,
+                    rotate=0, richtext=True,
+                    style=f"font: bold {font_size:g}pt Helvetica; color: #0d0d0d")
+                caption.set_info(title=MARKUP_AUTHOR, subject="UNIT NAME", content=name)
+                doc.xref_set_key(caption.xref, "Label", fitz.get_pdf_str(name))
+                caption.update()
+            except Exception as exc:
+                logger.warning("Skipping PDF tag annotation (page=%r, tag=%r): %s",
+                               tag.get("page", "?"), tag.get("tag_id", "?"), exc)
+        if expanded_summary:
+            for start in range(0, len(expanded_summary), 34):
+                report = doc.new_page()
+                report.insert_text((48, 48), "Unit Matrix — Expanded Quantity Report", fontsize=16)
+                report.insert_text((48, 78), "PDF markups on drawing pages represent actual detected occurrences.", fontsize=10)
+                y = 112
+                for label, quantity in expanded_summary[start:start + 34]:
+                    report.insert_text((48, y), f"{label}: {quantity}", fontsize=11)
+                    y += 18
         return doc.tobytes(garbage=3, deflate=True)

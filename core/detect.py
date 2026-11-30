@@ -19,7 +19,7 @@ from PIL import Image
 # A trailing variant ("Unit 4-0 Type A") stays part of the name, as in the reference "A1 TYPE A".
 UNIT_LABEL_RE = re.compile(
     r"^UNIT\s+(TYPE\s+)?([A-Z]*\d[A-Z0-9.\-]*)(\s+TYPE\s+[A-Z0-9]+)?"
-    r"(?:\s*-\s*\d\s*(?:BD|BED|BR|BEDROOM)S?)?$", re.I)
+    r"(\s*-\s*\d\s*(?:BD|BED|BR|BEDROOM)S?)?$", re.I)
 LABEL_PREFILTER_RE = re.compile(r"^\s*UNIT\s+(?:TYPE\s+)?[A-Z]*\d", re.I | re.M)
 INLINE_BED_RE =re.compile(r"-\s*(\d)\s*(?:BD|BED|BR|BEDROOM)S?\b", re.I)
 BED_LINE_RE = re.compile(r"^(\d)\s*(?:BD|BED|BR|BEDROOM)S?$", re.I)
@@ -37,6 +37,19 @@ STACK_DY = 75
 # Some sheets draw every label twice, slightly offset (overlaid text layers). Same-name labels
 # closer than this are one unit; real neighbouring units measured >= 121pt apart.
 DUPLICATE_DISTANCE = 100
+
+
+def display_unit_type(text: str) -> str | None:
+    """Extract a Unit Type display name without changing its printed spelling."""
+    match = UNIT_LABEL_RE.match(str(text or "").strip())
+    if not match:
+        return None
+    name = match.group(2).strip()
+    if match.group(3):
+        name += " " + re.sub(r"\s+", " ", match.group(3).strip())
+    if match.group(4):
+        name += match.group(4)
+    return name
 
 
 def _lines(page: fitz.Page) -> list[dict[str, Any]]:
@@ -129,13 +142,15 @@ def detect_unit_types(page: fitz.Page, page_number: int) -> list[dict[str, Any]]
         match = UNIT_LABEL_RE.match(line["text"])
         if not match:
             continue
-        unit_type = match.group(2).upper().strip(".-")
-        if match.group(3):
-            unit_type += " " + re.sub(r"\s+", " ", match.group(3).strip().upper())
+        # Keep the spelling extracted from the drawing as the display value. Case folding
+        # belongs in the token/matching helpers below, never in the stored tag name.
+        unit_type = display_unit_type(line["text"])
+        if not unit_type:
+            continue
         bed = None
         inline = INLINE_BED_RE.search(line["text"])
         if inline:
-            bed = f"{inline.group(1)}BED"
+            bed = None  # the original display value already includes this suffix
         elif match.group(1):
             # Only "UNIT TYPE" tags carry a bedroom line in their stack; for plain "UNIT A1.0"
             # labels a nearby "2BD" belongs to something else.

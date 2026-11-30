@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; background: #fff; font: 13px/1.35 Arial, sans-serif; }
+  .stage { position: relative; width: 100%; line-height: 0; user-select: none; }
+  .drawing { display: block; width: 100%; height: auto; }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .tag { cursor: grab; touch-action: none; }
+  .tag:active { cursor: grabbing; }
+  .marker { fill: #ff7a00; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .selected .marker { stroke: #202833; stroke-width: 2.5; }
+  .name { fill: #b95000; stroke: #fff; stroke-width: 3px; paint-order: stroke; stroke-linejoin: round;
+          font: 600 12px Arial, sans-serif; text-anchor: start; dominant-baseline: central;
+          user-select: none; pointer-events: none; }
+  .hint { padding: 6px 2px 0; color: #58616d; line-height: 1.3; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+<div class="hint">Select an orange square, then drag and release to move that tag and its name.</div>
+<script>
+"use strict";
+function post(message) {
+  window.parent.postMessage(Object.assign({isStreamlitMessage: true}, message), "*");
+}
+function setValue(value) {
+  post({type: "streamlit:setComponentValue", dataType: "json", value});
+}
+function height(value) { post({type: "streamlit:setFrameHeight", height: value}); }
+const NS = "http://www.w3.org/2000/svg";
+const stage = document.getElementById("stage");
+const resizeObserver = new ResizeObserver(() => {
+  height(Math.ceil(stage.getBoundingClientRect().height + 34));
+});
+resizeObserver.observe(stage);
+let signature = null;
+let sequence = 0;
+let argsNow = {};
+
+function render(args) {
+  argsNow = args;
+  const key = JSON.stringify([args.image, args.width, args.height, args.markers, args.selected]);
+  if (key === signature) return;
+  signature = key;
+  stage.replaceChildren();
+  const image = document.createElement("img");
+  image.className = "drawing";
+  image.src = args.image;
+  image.alt = "PDF drawing with movable unit markers";
+  image.draggable = false;
+  stage.appendChild(image);
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${args.width} ${args.height}`);
+  svg.setAttribute("preserveAspectRatio", "none");
+  stage.appendChild(svg);
+
+  for (const marker of args.markers || []) {
+    const group = document.createElementNS(NS, "g");
+    group.classList.add("tag");
+    if (String(marker.id) === String(args.selected)) group.classList.add("selected");
+    group.setAttribute("transform", `translate(${marker.x} ${marker.y})`);
+    group.dataset.id = marker.id;
+    const square = document.createElementNS(NS, "rect");
+    square.classList.add("marker");
+    square.setAttribute("x", "-6"); square.setAttribute("y", "-6");
+    square.setAttribute("width", "12"); square.setAttribute("height", "12");
+    group.appendChild(square);
+    const name = document.createElementNS(NS, "text");
+    name.classList.add("name");
+    name.setAttribute("x", "10"); name.setAttribute("y", "-9");
+    name.textContent = marker.name;
+    group.appendChild(name);
+    svg.appendChild(group);
+  }
+
+  let active = null;
+  svg.addEventListener("pointerdown", (event) => {
+    const target = event.target.closest("g.tag");
+    if (!target) return;
+    const point = svg.createSVGPoint();
+    point.x = event.clientX; point.y = event.clientY;
+    const local = point.matrixTransform(svg.getScreenCTM().inverse());
+    const original = (args.markers || []).find((item) => String(item.id) === target.dataset.id);
+    active = {target, id: target.dataset.id, startX: local.x, startY: local.y,
+              x: original.x, y: original.y, moved: false};
+    target.classList.add("selected");
+    target.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  svg.addEventListener("pointermove", (event) => {
+    if (!active) return;
+    const point = svg.createSVGPoint();
+    point.x = event.clientX; point.y = event.clientY;
+    const local = point.matrixTransform(svg.getScreenCTM().inverse());
+    const dx = local.x - active.startX, dy = local.y - active.startY;
+    if (Math.hypot(dx, dy) > 2) active.moved = true;
+    active.target.setAttribute("transform", `translate(${active.x + dx} ${active.y + dy})`);
+    event.preventDefault();
+  });
+  svg.addEventListener("pointerup", (event) => {
+    if (!active) return;
+    const point = svg.createSVGPoint();
+    point.x = event.clientX; point.y = event.clientY;
+    const local = point.matrixTransform(svg.getScreenCTM().inverse());
+    const dx = local.x - active.startX, dy = local.y - active.startY;
+    const result = active.moved
+      ? {type: "move", id: active.id, x: active.x + dx, y: active.y + dy}
+      : {type: "select", id: active.id};
+    result.event_id = `${Date.now()}-${++sequence}`;
+    active = null;
+    setValue(result);
+  });
+  image.addEventListener("load", () => height(Math.ceil(stage.getBoundingClientRect().height + 34)));
+  height(Math.ceil(stage.getBoundingClientRect().height + 34));
+}
+window.addEventListener("message", (event) => {
+  if (!event.data || event.data.type !== "streamlit:render") return;
+  render(event.data.args || {});
+});
+post({type: "streamlit:componentReady", apiVersion: 1});
+height(160);
+</script>
+</body>
+</html>

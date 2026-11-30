@@ -13,6 +13,9 @@ def group_id(record: dict[str, Any], category: str) -> str:
     """Stable per-category ID for a global original-name group."""
     original = normalised_original(record)
     if original:
+        if category == "unit":
+            # Unit-plan display names preserve case and remain separate in summaries.
+            original = str(record.get("original_unit") or "").strip()
         return f"{category}:name:{original}"
     # Unnamed detections do not form a rename group; retain each occurrence separately.
     identity = record.get("tag_id") or (record.get("page"), record.get("x"),
@@ -35,8 +38,12 @@ def build_summary(records: list[dict[str, Any]], corrections: dict[str, int],
     return sorted(rows, key=lambda row: natural_key(row["Name"]))
 
 
-def summary_pairs(rows: list[dict[str, Any]], quantity_key: str = "Corrected Qty") -> list[tuple[str, int]]:
+def summary_pairs(rows: list[dict[str, Any]], quantity_key: str = "Corrected Qty",
+                  preserve_names: bool = False) -> list[tuple[str, int]]:
     """Convert summary rows to downstream (name, quantity) pairs in natural order."""
+    if preserve_names:
+        return sorted(((str(row["Name"]), int(row[quantity_key])) for row in rows),
+                      key=lambda item: natural_key(item[0]))
     grouped: dict[str, list[Any]] = {}
     for row in rows:
         label = str(row["Name"])

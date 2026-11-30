@@ -18,6 +18,9 @@
   td.qty, td.merge, td.total { text-align: right; font-variant-numeric: tabular-nums; }
   td.group-plan, td.group-merge { vertical-align: middle; }
   td.manual { color: #c62828; font-weight: 700; }
+  .floor-cell { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+  .delete-tag { flex: none; border: 0; border-radius: 3px; padding: 1px 4px; color: #68727b; background: transparent; font: 14px/1 Arial,sans-serif; cursor: pointer; }
+  .delete-tag:hover, .delete-tag:focus-visible { color: #a52222; background: #fff0f0; outline: 1px solid #d9a0a0; }
   .edit-group { position: relative; }
   .edit-group summary { cursor: pointer; list-style: none; }
   .edit-group summary::-webkit-details-marker { display: none; }
@@ -78,6 +81,7 @@ function loadRows(rows) {
     if (row.tag) {
       records.push({
         tag: row.tag,
+        deleteId: row.delete_id || "",
         unit: currentUnit,
         qty: row.qty,
         manual: Boolean(row.manual),
@@ -198,8 +202,26 @@ function render() {
     group.tags.forEach((record, index) => {
       const tr = document.createElement("tr");
       const floor = document.createElement("td");
-      floor.textContent = record.tag;
-      if (record.manual) floor.className = "manual";
+      floor.className = "floor-cell";
+      const tagName = document.createElement("span");
+      tagName.textContent = record.tag;
+      floor.appendChild(tagName);
+      if (record.deleteId) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "delete-tag";
+        remove.textContent = "🗑";
+        remove.title = `Delete ${record.tag}`;
+        remove.setAttribute("aria-label", `Delete Floor Tag ${record.tag}`);
+        remove.addEventListener("click", (event) => {
+          event.stopPropagation();
+          if (!window.confirm(`Delete one detected occurrence of Floor Tag “${record.tag}”?`)) return;
+          setValue({action: "delete_floor_tag", tag_id: record.deleteId,
+            event_id: `${Date.now()}-${Math.random()}`});
+        });
+        floor.appendChild(remove);
+      }
+      if (record.manual) floor.classList.add("manual");
       tr.appendChild(floor);
 
       if (index === 0) {

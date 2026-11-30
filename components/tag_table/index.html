@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0;font:13px Arial,sans-serif;color:#263238;background:#fff}body{overflow:hidden}
+.wrap{height:260px;max-height:260px;overflow:auto;border:1px solid #d1d8df;border-radius:4px}
+table{width:100%;border-collapse:collapse}th,td{padding:5px 7px;border-bottom:1px solid #e2e6ea;text-align:left}
+th{position:sticky;top:0;background:#f7f8fa;z-index:1;font-weight:600}.selected{background:#fff3e8}
+.pick{border:0;background:none;padding:2px 0;color:#263238;text-align:left;cursor:pointer;font:inherit}
+.pick:hover{text-decoration:underline}.edit-inline{display:flex;gap:5px;align-items:center}.edit-inline input{min-width:90px;width:100%;padding:4px;border:1px solid #c7cdd3;border-radius:3px}
+button.action{border:1px solid #c7cdd3;background:#fff;border-radius:3px;padding:3px 7px;cursor:pointer;color:#263238}
+button.action:hover{background:#f2f5f8}.empty{padding:8px;color:#66717b}
+</style></head><body><div class="wrap"><table><thead><tr><th>Tag</th><th>Page</th></tr></thead><tbody id="rows"></tbody></table></div>
+<script>
+"use strict";
+function post(message){parent.postMessage(Object.assign({isStreamlitMessage:true},message),"*")}
+function emit(value){post({type:"streamlit:setComponentValue",dataType:"json",value})}
+let args={},sequence=0,signature="";
+function send(type,row,extra={}){emit({type,id:String(row.id),event_id:`${args.instance||'table'}-${Date.now()}-${++sequence}`,...extra})}
+function render(a){
+  args=a;
+  const sig=JSON.stringify([a.rows,a.selected,a.editing]);
+  if(sig===signature)return;
+  signature=sig;
+  const body=document.getElementById("rows");
+  body.replaceChildren();
+  for(const row of a.rows||[]){
+    const tr=document.createElement("tr");
+    tr.dataset.id=String(row.id);
+    if(String(row.id)===String(a.selected))tr.classList.add("selected");
+    tr.addEventListener("click",()=>send("select",row));
+    const nameCell=document.createElement("td");
+    if(String(row.id)===String(a.editing)){
+      const edit=document.createElement("div");
+      edit.className="edit-inline";
+      const input=document.createElement("input");
+      input.value=row.name;
+      input.setAttribute("aria-label",`Rename ${row.name}`);
+      input.addEventListener("click",e=>e.stopPropagation());
+      const save=document.createElement("button");
+      save.type="button";save.className="action";save.textContent="Save";
+      save.addEventListener("click",e=>{e.stopPropagation();const value=input.value.trim();if(value)send("rename",row,{name:value})});
+      const cancel=document.createElement("button");
+      cancel.type="button";cancel.className="action";cancel.textContent="Cancel";
+      cancel.addEventListener("click",e=>{e.stopPropagation();send("cancel_rename",row)});
+      edit.append(input,save,cancel);
+      nameCell.appendChild(edit);
+    }else{
+      const name=document.createElement("button");
+      name.type="button";name.className="pick";name.textContent=row.name;
+      name.addEventListener("click",e=>{e.stopPropagation();send("select",row)});
+      nameCell.appendChild(name);
+    }
+    const page=document.createElement("td");page.textContent=row.page;
+    tr.append(nameCell,page);body.appendChild(tr);
+  }
+  if(!a.rows||!a.rows.length){
+    const tr=document.createElement("tr"),td=document.createElement("td");
+    td.className="empty";td.colSpan=2;td.textContent="No tags.";
+    tr.appendChild(td);body.appendChild(tr);
+  }
+  const selected=body.querySelector("tr.selected");
+  if(selected)selected.scrollIntoView({block:"nearest"});
+}let tableHeight=260;
+function resizeTable(height){tableHeight=Math.max(120,Math.min(420,Number(height)||260));const wrap=document.querySelector('.wrap');wrap.style.height=`${tableHeight}px`;wrap.style.maxHeight='none';post({type:'streamlit:setFrameHeight',height:tableHeight})}
+window.addEventListener("message",event=>{if(event.data?.type==="streamlit:render")render(event.data.args||{});else if(event.data?.type==="unitmatrix:tableResize")resizeTable(event.data.height)});post({type:"streamlit:componentReady",apiVersion:1});post({type:"streamlit:setFrameHeight",height:280});parent.postMessage({type:'unitmatrix:tableResizeReady'},'*');
+</script></body></html>

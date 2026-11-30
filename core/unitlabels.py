@@ -10,8 +10,8 @@ So the title line is "UNIT <code>", and the scale line beneath it confirms the l
 drawing title rather than a note that happens to mention a unit. The code must contain a
 digit, which keeps the sheet heading "UNIT PLANS" and notes such as "FAN COIL UNIT" out.
 
-A title may carry a suffix ("UNIT MA1.1A - GRP 2"); it is kept, normalised to MA1.1A-GRP2,
-because the suffix distinguishes two drawings of the same unit.
+A title may carry a suffix ("UNIT MA1.1A - GRP 2"); it is kept with its printed
+capitalization and spacing because the suffix distinguishes two drawings of the same unit.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ import pymupdf as fitz
 
 from .detect import _lines
 
-TITLE_RE = re.compile(r"^UNIT\s+([A-Z]{0,4}\d[A-Z0-9.\-]*)\s*(.*)$", re.I)
+TITLE_RE = re.compile(r"^UNIT\s+([A-Z]{0,4}\d[A-Z0-9.\-]*)(.*)$", re.I)
 # 1/4" = 1'-0",  3/8" = 1'-0",  1" = 1'
 SCALE_RE = re.compile(r"=\s*\d+\s*'")
 # How far below the title, and how far sideways, the scale line may sit.
@@ -30,18 +30,22 @@ SCALE_DY = 40.0
 SCALE_DX = 40.0
 
 
-# "UNIT A3b - MECHANICAL" names the discipline, not a second drawing of A3b, so the
-# suffix is dropped. A suffix like "- GRP 2" is kept: it does distinguish two drawings.
-DISCIPLINE_RE = re.compile(r"^(MECHANICAL|PLUMBING|ELECTRICAL|HVAC|M|P|E)$", re.I)
+# Plan-title descriptors identify drawing discipline/scope, not a unit variant. Keep
+# this anchored to a separator after the identifier so real identifier suffixes and
+# labels such as "- GrP 2" remain intact.
+PLAN_DESCRIPTOR_RE = re.compile(
+    r"^(?:MECHANICAL|PLUMBING|ELECTRICAL|HVAC|ARCHITECTURAL|STRUCTURAL|CIVIL|"
+    r"LANDSCAPE|FIRE\s+PROTECTION|LOW\s+VOLTAGE|TELECOM(?:MUNICATIONS)?|"
+    r"M|P|E|A|S|C|L)$", re.I)
 
 
 def _name(code: str, extra: str) -> str:
-    """MA1.1A + "- GRP 2" -> MA1.1A-GRP2; A3B + "- MECHANICAL" -> A3B."""
-    code = code.upper().strip(".-")
-    extra = extra.upper().strip(" -")
-    if DISCIPLINE_RE.match(extra):
+    """Return the printed identifier, omitting only a recognized plan descriptor."""
+    code = code.strip()
+    suffix = re.sub(r"^\s*[-–—:]\s*", "", extra).strip()
+    if suffix != extra.strip() and PLAN_DESCRIPTOR_RE.fullmatch(suffix):
         return code
-    return f"{code}-{re.sub(r'\s+', '', extra)}" if extra else code
+    return f"{code}{extra.rstrip()}" if extra.strip() else code
 
 
 def detect_unit_labels(page: fitz.Page, page_number: int) -> list[dict[str, Any]]:
@@ -59,6 +63,7 @@ def detect_unit_labels(page: fitz.Page, page_number: int) -> list[dict[str, Any]
         found.append({
             "page": page_number, "unit": _name(match.group(1), match.group(2)),
             "original_unit": _name(match.group(1), match.group(2)),
+            "source_text": line["text"].strip(),
             "tag_id": f"{page_number}:{round(box.x0, 1)}:{round(box.y0, 1)}:{round(box.width, 1)}:{round(box.height, 1)}",
             "unit_no": "", "matched_text": line["text"].strip(),
             "x": round(box.x0, 1), "y": round(box.y0, 1),
