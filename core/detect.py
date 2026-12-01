@@ -30,6 +30,7 @@ UNIT_NUMBER_RE = re.compile(r"^[A-Z]{1,3}[-.]?\d{2,4}[A-Z]?$")
 # A unit type code in a room tag: MA1.2, MI2.2B, A1.0, 2C. Letters then a digit, so the
 # hyphenated unit number (MA-405) does not qualify.
 TYPE_CODE_RE = re.compile(r"^[A-Z]{0,4}\d[A-Z0-9.]*$")
+STANDALONE_UNIT_CODE_RE = re.compile(r"^[A-Z]{1,3}\d{1,3}[A-Z]?$", re.I)
 
 # How far (PDF points) around a UNIT TYPE line to look for the rest of its label stack.
 STACK_DX = 90
@@ -63,7 +64,9 @@ def _lines(page: fitz.Page) -> list[dict[str, Any]]:
             dx, dy = line.get("dir", (1.0, 0.0))
             rotation = int(round(math.degrees(math.atan2(dy, dx)) / 90.0) * 90) % 360
             out.append({"text": re.sub(r"\s+", " ", text), "bbox": fitz.Rect(line["bbox"]),
-                        "rotation": rotation, "source": "PDF text"})
+                        "rotation": rotation, "source": "PDF text",
+                        "font_size": max((span.get("size", 0.0)
+                                          for span in line.get("spans", [])), default=0.0)})
     if len(out) < 5:
         out.extend(_ocr_lines(page))
     return out
@@ -134,6 +137,9 @@ def _near(a: fitz.Rect, b: fitz.Rect) -> float | None:
 def detect_unit_types(page: fitz.Page, page_number: int) -> list[dict[str, Any]]:
     """One tag per unit label line, named 'xx-<n>BED' when a bedroom line is in its stack."""
     lines = _lines(page)
+    pdf_sizes = [line["font_size"] for line in lines
+                 if line["source"] == "PDF text" and line.get("font_size", 0) > 0]
+    typical_size = sorted(pdf_sizes)[len(pdf_sizes) // 2] if pdf_sizes else 0.0
     beds = [ln for ln in lines if BED_LINE_RE.match(ln["text"]) or STUDIO_LINE_RE.match(ln["text"])]
     unit_nos = [ln for ln in lines if UNIT_NO_RE.match(ln["text"])]
     used_beds: set[int] = set()
@@ -141,17 +147,30 @@ def detect_unit_types(page: fitz.Page, page_number: int) -> list[dict[str, Any]]
     for line in lines:
         match = UNIT_LABEL_RE.match(line["text"])
         if not match:
-            continue
+            code = line["text"].strip()
+            # Coordinated drawings may use prominent standalone apartment IDs, without
+            # UNIT TYPE or bedroom text. Relative size keeps small equipment references
+            # (for example M01) out of the dwelling count.
+            is_standalone_code = (
+                line["source"] == "PDF text"
+                and STANDALONE_UNIT_CODE_RE.fullmatch(code) is not None
+                and typical_size > 0
+                and line.get("font_size", 0) >= typical_size * 1.75
+            )
+            if not is_standalone_code:
+                continue
+            unit_type = code
+        else:
+            unit_type = display_unit_type(line["text"])
+            if not unit_type:
+                continue
         # Keep the spelling extracted from the drawing as the display value. Case folding
         # belongs in the token/matching helpers below, never in the stored tag name.
-        unit_type = display_unit_type(line["text"])
-        if not unit_type:
-            continue
         bed = None
         inline = INLINE_BED_RE.search(line["text"])
         if inline:
             bed = None  # the original display value already includes this suffix
-        elif match.group(1):
+        elif match and match.group(1):
             # Only "UNIT TYPE" tags carry a bedroom line in their stack; for plain "UNIT A1.0"
             # labels a nearby "2BD" belongs to something else.
             options = [(d, i) for i, b in enumerate(beds)
