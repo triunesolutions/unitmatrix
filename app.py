@@ -32,12 +32,14 @@ from core.bluebeam import open_tagged_pdf_in_bluebeam, save_tagged_pdf
 from core.export import build_pdf, build_xlsx, label_of, summarise
 from core.match import UNASSIGNED, matching_totals, merged_rows, normalise, parents
 from core.markups import displayed_tag, move_markup
-from core.multilevel import (apply_quantities, detect_page_range, range_review_reason,
-                             validate_multiplier_approval)
 from core.review_crop import pixmap_origin, review_crop_rect, review_view_size
 from core.sheets import sheet_index
 from core.summary import (build_summary, group_id, natural_key, summary_pairs,
                           summary_totals)
+from core.shared_buildings import (ALL_BUILDINGS, all_building_names,
+                                   assigned_buildings, build_annotation_records,
+                                   build_shared_summary, original_tag_id,
+                                   set_page_buildings, visible_annotation_records)
 from core.tagdelete import archive_record_delete, restore_record_delete
 from core.tagrename import normalised_original, propagate_rename
 from core.unitlabels import detect_unit_labels, suggest_unit_label_pages
@@ -196,6 +198,20 @@ def full_page(file_hash: str, _pdf: bytes, pn: int) -> tuple[str, int, int]:
         pix = page.get_pixmap(matrix=fitz.Matrix(1, 1), alpha=False)
         image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
         return image_data_url(image), pix.width, pix.height
+
+
+@st.cache_data(show_spinner=False, max_entries=24)
+def selection_preview_image(file_hash: str, _pdf: bytes, pn: int) -> tuple[str, int, int]:
+    """Render a detailed, screen-sized selection preview from the PDF page."""
+    with fitz.open(stream=_pdf, filetype="pdf") as doc:
+        page = doc[pn - 1]
+        scale = min(2.0, 4200 / max(page.rect.width, page.rect.height))
+        pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+        image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+        buffer = io.BytesIO()
+        image.save(buffer, format="JPEG", quality=90, optimize=True)
+        data = base64.b64encode(buffer.getvalue()).decode("ascii")
+        return "data:image/jpeg;base64," + data, pix.width, pix.height
 
 
 @st.cache_data(show_spinner=False, max_entries=6)
@@ -496,11 +512,10 @@ def regenerate_tagged_pdf() -> None:
     """Refresh the downloadable markup PDF from active records after delete/undo."""
     active_tags = st.session_state.get("tags") or []
     active_units = st.session_state.get("units") or []
-    audit, calculated = apply_quantities(
-        active_tags, st.session_state.get("multilevel_ranges") or {},
-        st.session_state.get("floor_qty_corrections", {}))
-    expanded = calculated if any(row["Multiplier"] > 1 for row in audit) else None
-    tagged = build_pdf(pdf, active_tags, active_units, expanded)
+    floor_annotations = build_annotation_records(
+        active_tags, st.session_state.get("shared_buildings", {}))
+    tagged = build_pdf(pdf, active_tags, active_units,
+                       floor_annotations=floor_annotations)
     st.session_state.tagged_pdf = tagged
     st.session_state.tagged_pdf_path = str(save_tagged_pdf(tagged))
 
@@ -514,12 +529,6 @@ def delete_active_record(store: str, category: str, record_id: str) -> bool:
     correction_state = "floor_qty_corrections" if category == "floor" else "unit_qty_corrections"
     correction_key = group_id(target, category)
     decrement = 1
-    if category == "floor":
-        audit, _ = apply_quantities(
-            records, st.session_state.get("multilevel_ranges") or {},
-            st.session_state.get("floor_qty_corrections", {}))
-        decrement = next((int(row["Calculated Qty"]) for row in audit
-                          if str(row.get("Tag ID", "")) == str(record_id)), 1)
     active, archive, corrections, _ = archive_record_delete(
         records, record_id, st.session_state.get("deleted_records", []),
         st.session_state.get(correction_state, {}), category=category,
@@ -673,21 +682,30 @@ def handle_tag_table_event(store: str, result: dict | None,
 def editable_summary(records: list[dict], category: str,
                      name_column: str, correction_state: str, *,
                      rerun_app_on_edit: bool = False,
-                     height: int | None = None) -> list[dict]:
+                     height: int | None = None,
+                     shared_buildings: dict | None = None) -> list[dict]:
     """Edit group names and corrected quantities without changing detections."""
     corrections = st.session_state.setdefault(correction_state, {})
-    source_rows = build_summary(records, corrections, category)
+    def current_rows() -> list[dict]:
+        if category == "floor" and shared_buildings is not None:
+            return build_shared_summary(records, corrections, shared_buildings)
+        return build_summary(records, corrections, category)
+
+    source_rows = current_rows()
     active_ids = {row["Group ID"] for row in source_rows}
     st.session_state[correction_state] = {
         key: value for key, value in corrections.items() if key in active_ids}
     corrections = st.session_state[correction_state]
-    frame = pd.DataFrame(source_rows, columns=["Group ID", "Name", "Detected Qty",
-                                               "Corrected Qty"]).rename(columns={"Name": name_column})
+    columns = ["Group ID", "Name", "Detected Qty", "Corrected Qty"]
+    if category == "floor" and shared_buildings is not None:
+        columns.append("Calculated Qty")
+    frame = pd.DataFrame(source_rows, columns=columns).rename(columns={"Name": name_column})
     revision = int(st.session_state.get("record_revision", 0))
     widget_key = (f"summary_editor_{category}_{revision}_"
                   f"{hashlib.md5('|'.join(sorted(active_ids)).encode()).hexdigest()[:10]}")
     editor_options = {"key": widget_key, "hide_index": True, "use_container_width": True,
-        "column_order": [name_column, "Detected Qty", "Corrected Qty"],
+        "column_order": [name_column, "Detected Qty", "Corrected Qty"] +
+                        (["Calculated Qty"] if "Calculated Qty" in columns else []),
         "column_config": {
             "Group ID": None,
             name_column: st.column_config.TextColumn(name_column, required=True),
@@ -695,10 +713,14 @@ def editable_summary(records: list[dict], category: str,
             "Corrected Qty": st.column_config.NumberColumn(
                 "Corrected Qty", min_value=0, step=1, required=True),
         }}
+    if "Calculated Qty" in columns:
+        editor_options["column_config"]["Calculated Qty"] = st.column_config.NumberColumn(
+            "Calculated Qty", disabled=True)
     if height is not None:
         editor_options["height"] = height
     edited = st.data_editor(frame, **editor_options)
     has_edits = edited.to_dict("records") != frame.to_dict("records")
+    renamed_any = False
     source_by_id = {row["Group ID"]: row for row in source_rows}
     for row in edited.to_dict("records"):
         identifier = row.get("Group ID")
@@ -708,6 +730,7 @@ def editable_summary(records: list[dict], category: str,
         name = str(row.get(name_column) or "").strip()
         group = [record for record in records if group_id(record, category) == identifier]
         if name != old["Name"] and group:
+            renamed_any = True
             prior_name = label_of(group[0])
             propagate_rename(records, group[0], name, case_sensitive=category == "unit")
             current_name = label_of(group[0])
@@ -727,6 +750,8 @@ def editable_summary(records: list[dict], category: str,
             corrections.pop(identifier, None)
         else:
             corrections[identifier] = value
+    if renamed_any:
+        regenerate_tagged_pdf()
     # Keep delete actions out of the editable quantity grid while targeting one
     # underlying detection at a time.
     store = "units" if category == "unit" else "tags"
@@ -751,22 +776,161 @@ def editable_summary(records: list[dict], category: str,
                 st.rerun()
     if rerun_app_on_edit and has_edits:
         st.rerun()
-    return build_summary(records, corrections, category)
+    return current_rows()
 
 
-def show_summary_total(rows: list[dict], name_column: str) -> None:
+def show_summary_total(rows: list[dict], name_column: str,
+                       include_calculated: bool = False) -> None:
     totals = summary_totals(rows)
     total_row = pd.DataFrame([{
         name_column: "Grand Total",
         "Detected Qty": totals["detected"],
         "Corrected Qty": totals["corrected"],
     }])
+    if include_calculated:
+        total_row["Calculated Qty"] = sum(int(row["Calculated Qty"]) for row in rows)
     styled = total_row.style.set_properties(**{"font-weight": "bold"}).set_table_styles([
         {"selector": "th, td", "props": [("border", "1px solid #000"),
                                            ("padding", "0.25rem")]},
         {"selector": "tbody td", "props": [("font-weight", "bold")]},
     ])
     st.dataframe(styled, hide_index=True, use_container_width=True, height=78)
+
+
+def _save_building_visibility(widget_key: str) -> None:
+    st.session_state["building_visibility"] = st.session_state.get(
+        widget_key, ALL_BUILDINGS)
+
+
+def building_visibility_control(widget_key: str) -> str:
+    """Render a dynamic selector and keep it synchronized across viewer sections."""
+    options = [ALL_BUILDINGS, *all_building_names(
+        st.session_state.get("shared_buildings", {}))]
+    selected = st.session_state.get("building_visibility", ALL_BUILDINGS)
+    if selected not in options:
+        selected = ALL_BUILDINGS
+        st.session_state["building_visibility"] = selected
+    st.session_state[widget_key] = selected
+    return st.selectbox(
+        "Building Visibility", options,
+        format_func=lambda name: "All Buildings" if name == ALL_BUILDINGS else name,
+        key=widget_key, on_change=_save_building_visibility, args=(widget_key,))
+
+
+def shared_buildings_tab(records: list[dict]) -> None:
+    """Edit explicit building assignments for one selected floor-plan page."""
+    pages = sorted(set(int(page) for page in (st.session_state.get("pages") or [])))
+    if not pages:
+        st.info("Count floor-plan pages before configuring shared buildings.")
+        return
+    page = st.selectbox("Floor Plan", pages, format_func=page_label,
+                        key="shared_buildings_page")
+    configuration = st.session_state.setdefault("shared_buildings", {})
+    buildings = assigned_buildings(configuration, page)
+
+    def save_configuration(names: list[str]) -> None:
+        st.session_state.shared_buildings = set_page_buildings(configuration, page, names)
+        st.session_state.tagged_pdf = None
+        st.session_state.tagged_pdf_path = None
+    page_tags = [item for item in records if int(item.get("page", 0)) == int(page)]
+    original_counts: dict[str, int] = {}
+    for item in page_tags:
+        label = label_of(item)
+        original_counts[label] = original_counts.get(label, 0) + 1
+    factor = max(1, len(buildings))
+    st.caption(f"Assigned buildings: **{len(buildings)}** · sharing factor: **×{factor}**")
+    st.caption("One assigned building keeps the normal quantity. Each physical detection "
+               "remains a single original record.")
+    quantity_rows = [{"Floor Tag": name, "Original Detected Qty": quantity,
+                      "Calculated Qty": quantity * factor}
+                     for name, quantity in sorted(original_counts.items(),
+                                                  key=lambda row: natural_key(row[0]))]
+    if quantity_rows:
+        st.dataframe(pd.DataFrame(quantity_rows), hide_index=True,
+                     use_container_width=True)
+    else:
+        st.info("No original floor tags were detected on this page yet.")
+    if any(group_id(item, "floor") in st.session_state.get("floor_qty_corrections", {})
+           for item in page_tags):
+        st.caption("An existing corrected group quantity remains final and is not multiplied "
+                   "in the Floor Unit Summary or exports.")
+
+    notice = st.session_state.pop("shared_buildings_notice", None)
+    if notice:
+        st.success(notice)
+    st.markdown("**Buildings sharing this floor plan**")
+    drafts_by_page = st.session_state.setdefault("shared_building_drafts", {})
+    page_drafts = drafts_by_page.setdefault(str(page), [])
+    if st.button("Add Building", key=f"shared_building_add_button_{page}"):
+        next_draft_id = int(st.session_state.get("shared_building_next_draft_id", 0)) + 1
+        st.session_state.shared_building_next_draft_id = next_draft_id
+        page_drafts.append({"id": str(next_draft_id)})
+        st.rerun()
+
+    if buildings:
+        for position, building in enumerate(buildings):
+            token = hashlib.sha1(
+                f"{file_hash}:{building.casefold()}".encode("utf-8")).hexdigest()[:10]
+            name_col, save_col, remove_col = st.columns([3, 1, 1])
+            name_col.markdown(f"**{building}**")
+            edited_name = name_col.text_input(
+                "Building name", value=building,
+                key=f"shared_building_edit_{page}_{token}")
+            if save_col.button("Save", key=f"shared_building_save_{page}_{token}",
+                               use_container_width=True):
+                candidate = " ".join(str(edited_name or "").split())
+                updated = list(buildings)
+                updated[position] = candidate
+                normalized = [name.casefold() for name in updated if name]
+                if not candidate:
+                    st.warning("A building name cannot be blank. Remove it instead.")
+                elif len(normalized) != len(set(normalized)):
+                    st.warning("Building assignments must be unique for this floor plan.")
+                else:
+                    save_configuration(updated)
+                    st.session_state.shared_buildings_notice = (
+                        f"Building saved as {candidate}.")
+                    st.rerun()
+            if remove_col.button("Remove", key=f"shared_building_remove_{page}_{token}",
+                                 use_container_width=True):
+                updated = [name for index, name in enumerate(buildings)
+                           if index != position]
+                save_configuration(updated)
+                st.session_state.shared_buildings_notice = f"{building} removed."
+                st.rerun()
+        if st.button("Clear all building assignments", key=f"shared_building_clear_{page}"):
+            save_configuration([])
+            st.rerun()
+    else:
+        st.caption("No buildings are saved for this floor plan. Its tags count once.")
+
+    for draft in list(page_drafts):
+        draft_id = str(draft["id"])
+        token = hashlib.sha1(
+            f"draft:{file_hash}:{page}:{draft_id}".encode("utf-8")).hexdigest()[:10]
+        draft_key = f"shared_building_draft_{page}_{token}"
+        draft_name = st.session_state.get(draft_key, "")
+        draft_col, save_col, remove_col = st.columns([3, 1, 1])
+        draft_col.markdown(f"**{draft_name.strip() or 'New building'}**")
+        candidate = draft_col.text_input(
+            "Building name", key=draft_key, placeholder="Enter a building name")
+        if save_col.button("Save", key=f"shared_building_draft_save_{page}_{token}",
+                           use_container_width=True):
+            candidate = " ".join(str(candidate or "").split())
+            if not candidate:
+                st.warning("Enter a building name before saving.")
+            elif any(name.casefold() == candidate.casefold() for name in buildings):
+                st.warning(f"{candidate!r} is already assigned to this floor plan.")
+            else:
+                save_configuration([*buildings, candidate])
+                page_drafts.remove(draft)
+                st.session_state.shared_buildings_notice = (
+                    f"{candidate} saved for this floor plan.")
+                st.rerun()
+        if remove_col.button("Remove", key=f"shared_building_draft_remove_{page}_{token}",
+                             use_container_width=True):
+            page_drafts.remove(draft)
+            st.rerun()
 
 
 def fresh_click(key: str, click) -> tuple[float, float] | None:
@@ -806,20 +970,20 @@ if st.session_state.get("file_hash") != file_hash:
                             add_page=None, review_page_tags=None, review_page_units=None,
                             review_view_tags={"mode": "context", "focus_request": 0},
                             review_view_units={"mode": "context", "focus_request": 0},
+                            page_preview=None, seen_page_preview_event=None,
                             seen_page_nav_add=None, seen_page_nav_tags=None,
                             seen_page_nav_units=None,
                             match=None, match_summary=None, match_warning=None,
                             deleted_records=[], pending_delete=None, record_revision=0,
                             floor_qty_corrections={}, unit_qty_corrections={},
-                            multilevel_ranges=None)
+                            shared_buildings={}, shared_building_drafts={},
+                            shared_building_next_draft_id=0,
+                            shared_building_notice=None,
+                            building_visibility=ALL_BUILDINGS)
 
 with st.spinner("Reading the PDF…"):
     page_count, titles, sheets, page_sizes = scan(file_hash, pdf)
     ROT = rotations(file_hash, pdf)
-if st.session_state.get("multilevel_ranges") is None:
-    with fitz.open(stream=pdf, filetype="pdf") as doc:
-        st.session_state.multilevel_ranges = {
-            i: detect_page_range(page) for i, page in enumerate(doc, start=1)}
 ALL = list(range(1, page_count + 1))
 
 
@@ -836,12 +1000,44 @@ def key_of(pn: int) -> str:
     return f"floor_{file_hash}_{pn}"
 
 
+def handle_page_preview_event(page_count: int) -> None:
+    """Apply viewer events before the script reruns so preview state stays in sync."""
+    event = st.session_state.get("page_selection_preview")
+    if not isinstance(event, dict):
+        return
+    event_id = event.get("event_id")
+    if not event_id or event_id == st.session_state.get("seen_page_preview_event"):
+        return
+    st.session_state.seen_page_preview_event = event_id
+    if event.get("type") == "preview_close":
+        st.session_state.page_preview = None
+    elif event.get("type") == "page_nav":
+        try:
+            target = int(event.get("page"))
+        except (TypeError, ValueError):
+            return
+        st.session_state.page_preview = max(1, min(page_count, target))
+
+
 # ----------------------------------------------------------------- 1. pick the pages
 # Rendered only while choosing. Once the count is in, the thumbnail grid is dropped from
 # the script entirely — redrawing 60 page images on every key-press was the slowness.
 st.subheader("1. Floor-plan pages")
 
 if st.session_state.get("pick_pages", True):
+    preview_page = st.session_state.get("page_preview")
+    if preview_page:
+        st.checkbox(f"Select page {preview_page}", key=key_of(preview_page))
+        preview_image, preview_width, preview_height = selection_preview_image(
+            file_hash, pdf, preview_page)
+        page_viewer(
+            image=preview_image, width=preview_width, height=preview_height,
+            page_number=preview_page, page_count=page_count,
+            preview=True, viewer_id=f"page-preview-{file_hash}",
+            key="page_selection_preview", default=None,
+            on_change=lambda: handle_page_preview_event(page_count))
+        st.stop()
+
     select_col, clear_col, thumb_col, count_col = st.columns([1, 1, 1.2, 1.8])
     select_all = select_col.button("Select all", use_container_width=True)
     clear_all = clear_col.button("Clear selection", use_container_width=True)
@@ -865,6 +1061,10 @@ if st.session_state.get("pick_pages", True):
                         st.image(thumbnail(file_hash, pdf, pn), use_container_width=True)
                         st.checkbox(f"**{pn}** · {sheets.get(pn, {}).get('sheet') or '—'}{note}",
                                     key=key_of(pn), help=page_label(pn))
+                        if st.button("Preview Page", key=f"open_page_preview_{pn}",
+                                     help=f"Preview page {pn}", use_container_width=True):
+                            st.session_state.page_preview = pn
+                            st.rerun()
                     else:
                         st.checkbox(page_label(pn) + note, key=key_of(pn))
     chosen = [pn for pn in ALL if st.session_state.get(key_of(pn))]
@@ -917,107 +1117,12 @@ if pending_delete:
         st.session_state.pending_delete = None
         st.rerun()
 
-floor_summary_rows = build_summary(
-    tags, st.session_state.setdefault("floor_qty_corrections", {}), "floor")
-floor_summary = summary_pairs(floor_summary_rows, preserve_names=True)
+floor_summary_rows = build_shared_summary(
+    tags, st.session_state.setdefault("floor_qty_corrections", {}),
+    st.session_state.get("shared_buildings", {}))
+floor_summary = summary_pairs(floor_summary_rows, quantity_key="Calculated Qty",
+                              preserve_names=True)
 floor_names = [row["Name"] for row in floor_summary_rows]
-
-st.subheader("2a. Multilevel quantities")
-st.caption("Detected quantities and PDF markups remain actual occurrences. Approve a page "
-           "multiplier only when the drawing shows per-level quantities and is not already combined. "
-           "An edited Corrected Qty remains authoritative as the final group quantity.")
-review_pages = [(pn, item) for pn, item in sorted(st.session_state.multilevel_ranges.items())
-                if item.get("status") in ("candidate", "ambiguous", "review", "invalid")
-                or item.get("approved") or item.get("not_applied")]
-if not review_pages:
-    st.info("No level ranges were detected. Multilevel quantities are not applied.")
-for pn, item in review_pages:
-    # Require approval through the explicit review card; older table approvals predate
-    # the confirmation controls and are returned to Pending Review once.
-    if item.get("approved") and not item.get("ui_approval_confirmed"):
-        item["approved"] = False
-    detected_qty = sum(1 for tag in tags if int(tag["page"]) == int(pn))
-    suggested = int(item.get("suggested_multiplier", item.get("multiplier", 1)))
-    current_factor = int(item.get("multiplier", suggested))
-    state = ("Approved" if item.get("approved") else
-             "Not Applied" if item.get("not_applied") else "Pending Review")
-    with st.container(border=True):
-        st.markdown(f"### Page {pn} · {state}")
-        drawing_title = item.get("title_text") or titles.get(pn) or "Drawing title not identified"
-        st.markdown("**Drawing title**")
-        st.write(drawing_title)
-        st.markdown(f"**Detected level range:** {item.get('matched_text') or 'No clear range detected'}")
-        st.markdown(f"**Detection status:** {item.get('status', 'unavailable').replace('_', ' ').title()}")
-        if item.get("status") in ("ambiguous", "invalid", "review") or item.get("double_count_warning"):
-            st.warning(range_review_reason(item))
-        st.markdown(f"**Original detected quantity:** {detected_qty}")
-        st.markdown(f"**Suggested multiplier:** {suggested}")
-        form_key = f"multilevel_review_{file_hash}_{pn}"
-        with st.form(form_key):
-            factor = st.number_input("Manual multiplier", min_value=1, max_value=100,
-                                     value=max(1, min(100, current_factor)), step=1,
-                                     key=f"multilevel_factor_card_{file_hash}_{pn}")
-            already_combined = st.radio(
-                "Is this drawing quantity already combined across all levels?",
-                options=[None, True, False], format_func=lambda value: {
-                    None: "Choose an answer", True: "Yes — already combined",
-                    False: "No — quantity is per level"}[value],
-                index=0, key=f"multilevel_combined_card_{file_hash}_{pn}")
-            confirmed = st.checkbox(
-                "I confirm this multiplier is appropriate for the drawing quantity.",
-                key=f"multilevel_confirm_card_{file_hash}_{pn}")
-            st.markdown(f"**Preview:** {detected_qty} × {int(factor)} = **{detected_qty * int(factor)}**")
-            approve = st.form_submit_button("Approve Multiplier", type="primary")
-        if approve:
-            result = validate_multiplier_approval(factor, already_combined, confirmed)
-            item.update(multiplier=int(factor), double_count_confirmed=bool(confirmed),
-                        manual=int(factor) != suggested,
-                        reason="Manual review" if int(factor) != suggested else item.get("reason", ""),
-                        approved=result["approved"], ui_approval_confirmed=result["approved"],
-                        not_applied=result["status"] == "Not Applied")
-            st.session_state.multilevel_ranges[pn] = item
-            if result["approved"]:
-                st.success("Multiplier approved and applied.")
-            else:
-                st.warning(result["message"])
-            st.rerun()
-        if item.get("approved"):
-            st.success(f"Approved: {detected_qty} × {current_factor} = {detected_qty * current_factor}")
-        elif item.get("not_applied"):
-            st.info("Not Applied: the drawing quantity already covers the represented levels.")
-        else:
-            st.caption("Pending Review · no multiplier is applied until you approve it.")
-with st.expander("Selected Floor Tag overrides for mixed-scope pages"):
-    for pn in sorted({int(t["page"]) for t in tags}):
-        page_tags = [t for t in tags if int(t["page"]) == pn]
-        options = {str(t.get("tag_id")): f"{label_of(t)} · {t.get('matched_text') or t.get('tag_id')}" for t in page_tags}
-        selected = st.multiselect(f"Page {pn} tags", list(options),
-                                  format_func=lambda key, opts=options: opts.get(key, key),
-                                  key=f"multilevel_select_{file_hash}_{pn}")
-        factor = st.number_input(f"Page {pn} selected-tag multiplier", min_value=1, max_value=100,
-                                 value=2, step=1, key=f"multilevel_factor_{file_hash}_{pn}")
-        reason = st.text_input(f"Page {pn} override reason", key=f"multilevel_reason_{file_hash}_{pn}")
-        confirmed = st.checkbox(f"Page {pn}: selected tags are not already combined",
-                                key=f"multilevel_confirm_{file_hash}_{pn}")
-        records = st.session_state.multilevel_ranges[pn].setdefault("tag_multipliers", {})
-        if selected and confirmed:
-            records = {tag_id: value for tag_id, value in records.items() if tag_id in selected}
-            for tag_id in selected:
-                records[tag_id] = {"multiplier": int(factor), "approved": True,
-                                   "manual": True, "reason": reason}
-            st.session_state.multilevel_ranges[pn]["tag_multipliers"] = records
-        else:
-            # Removing the selection or its confirmation also withdraws prior approvals.
-            st.session_state.multilevel_ranges[pn]["tag_multipliers"] = {}
-            if selected:
-                st.info(f"Page {pn}: selected-tag overrides remain unapplied until confirmed.")
-
-multilevel_audit, calculated_summary = apply_quantities(
-    tags, st.session_state.multilevel_ranges, st.session_state.get("floor_qty_corrections", {}))
-corrected_floor_summary = floor_summary
-floor_summary = calculated_summary
-st.caption("Expanded calculated total: " + str(sum(q for _, q in calculated_summary)) +
-           " · actual detected total: " + str(len(tags)))
 
 # ----------------------------------------------------------------- 2. walkthrough
 st.subheader("3. Check every tag")
@@ -1044,6 +1149,8 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
     if review_page not in ALL:
         review_page = int(tag["page"])
         st.session_state[review_page_key] = review_page
+    viewer_annotation_records = build_annotation_records(
+        tags, st.session_state.get("shared_buildings", {}) if store == "tags" else {})
     # Marker overlays and drag events use the rendered page coordinate space.
     shown = to_view(ROT, displayed_tag(tag))
     cx = shown["x"] + shown["w"] / 2
@@ -1060,7 +1167,7 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
         visible_width, visible_height = page_width, page_height
         focus_cx, focus_cy = page_width / 2, page_height / 2
     # Replaces the legacy `image_url, raster_w, raster_h = full_page(...)` review path;
-    # the Section 4 viewer still uses full_page unchanged.
+    # the add viewer still uses full_page unchanged.
     with st.spinner("Rendering drawing page…"):
         image_url, raster_w, raster_h = _review_page(file_hash, pdf, review_page)
     _prefetch_review_neighbors(file_hash, pdf, review_page, page_count)
@@ -1208,6 +1315,10 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
                               key=f"jump_{store}")
 
     with review_main:
+        selected_building = ALL_BUILDINGS
+        if store == "tags":
+            selected_building = building_visibility_control(
+                "building_visibility_review")
         with st.container(border=True):
             st.markdown(
                 f"**Reviewing {word.lower()} {active_tag_position} of {len(active_page_tags)} "
@@ -1216,16 +1327,39 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
                 f"| {tag.get('floor_level') or 'Floor level not identified'} "
                 f"| **Detected tag: {label_of(tag)}**"
             )
-            marker_rows = [{
-                "id": str(item["tag_id"]),
-                "x": (float(item["x"]) + float(item["w"]) / 2) * raster_w / page_width,
-                "y": (float(item["y"]) + float(item["h"]) / 2) * raster_h / page_height,
-                "name": label_of(item),
-            } for item in page_tags]
+            visible_records = visible_annotation_records(
+                viewer_annotation_records, selected_building, review_page)
+            marker_rows = []
+            for item in visible_records:
+                building = str(item.get("building") or "")
+                marker_rows.append({
+                    "id": str(item.get("annotation_id") or item["tag_id"]),
+                    "original_tag_id": str(item.get("original_tag_id") or item["tag_id"]),
+                    "building": building,
+                    "generated": bool(item.get("generated")),
+                    "x": (float(item["x"]) + float(item["w"]) / 2)
+                         * raster_w / page_width
+                         + float(item.get("display_offset_x") or 0) * raster_w / page_width,
+                    "source_x": (float(item["x"]) + float(item["w"]) / 2)
+                                * raster_w / page_width,
+                    "y": (float(item["y"]) + float(item["h"]) / 2)
+                         * raster_h / page_height,
+                    "name": label_of(item),
+                    "display_name": (f"{label_of(item)} — {building}" if building
+                                     else label_of(item)),
+                    "color": item.get("building_color"),
+                })
+            selected_view_id = next((str(item.get("annotation_id")) for item in visible_records
+                                     if str(item.get("original_tag_id")) == selected_review_id
+                                     and (selected_building == ALL_BUILDINGS
+                                          and not item.get("generated")
+                                          or str(item.get("building") or "").casefold()
+                                          == selected_building.casefold())),
+                                    selected_review_id)
             drag_event = page_viewer(
                 image=image_url, width=raster_w, height=raster_h,
                 markers=marker_rows,
-                selected=selected_review_id,
+                selected=selected_view_id,
                 interactive_actions=True,
                 review=True,
                 allow_place=(store in {"tags", "units"} and bool(
@@ -1244,11 +1378,14 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
                 key=f"tag_review_canvas_{store}", default=None)
         render_viewer_table_splitter(f"review-{store}")
         if store == "tags":
-            drawing_tab, summary_tab = st.tabs(["Section 3: Floor Tag List", "Floor Unit Summary"])
+            drawing_tab, summary_tab, shared_tab = st.tabs(
+                ["Floor Tag List", "Floor Unit Summary", "Shared Buildings"])
         elif store == "units":
             drawing_tab, summary_tab = st.tabs(["Section 6: Unit Plan Tag List", "Unit Plan Summary"])
+            shared_tab = None
         else:
             drawing_tab, summary_tab = nullcontext(), None
+            shared_tab = None
         with drawing_tab:
             st.markdown("**Section 3: Floor Tag List**" if store == "tags"
                         else "**Section 6: Unit Plan Tag List**")
@@ -1295,13 +1432,17 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
             with summary_tab:
                 floor_summary_rows = editable_summary(
                     tags, "floor", "Floor Tag", "floor_qty_corrections",
-                    rerun_app_on_edit=True, height=360)
+                    rerun_app_on_edit=True, height=360,
+                    shared_buildings=st.session_state.get("shared_buildings", {}))
                 floor_names = [row["Name"] for row in floor_summary_rows]
                 if len({str(name).casefold() for name in floor_names}) != len(floor_names):
                     st.warning("Some displayed Floor Tag names have separate original-name "
                                "groups. Their quantities remain separate so edits cannot "
                                "overwrite another group.")
-                show_summary_total(floor_summary_rows, "Floor Tag")
+                show_summary_total(floor_summary_rows, "Floor Tag", include_calculated=True)
+        if shared_tab is not None:
+            with shared_tab:
+                shared_buildings_tab(tags)
         elif summary_tab is not None and store == "units":
             with summary_tab:
                 unit_summary_rows = editable_summary(
@@ -1390,7 +1531,8 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
         if event_id != seen_id:
             st.session_state[f"seen_markup_event_{store}"] = event_id
             try:
-                marker_id = str(drag_event["id"])
+                marker_id = original_tag_id(str(drag_event["id"]),
+                                            viewer_annotation_records)
                 moving_tag = next(item for item in tags
                                   if str(item.get("tag_id")) == marker_id)
                 st.session_state[f"selected_markup_{store}"] = marker_id
@@ -1482,7 +1624,11 @@ def viewer() -> None:
 
     width, height = page_sizes[pn]
     on_page = [t for t in tags if t["page"] == pn]
-    shown_tags = [to_view(ROT, t) for t in on_page]
+    annotation_records = build_annotation_records(
+        tags, st.session_state.get("shared_buildings", {}) if store == "tags" else {})
+    visibility = (st.session_state.get("building_visibility", ALL_BUILDINGS)
+                  if store == "tags" else ALL_BUILDINGS)
+    visible_records = visible_annotation_records(annotation_records, visibility, pn)
     image_url, raster_w, raster_h = full_page(file_hash, pdf, pn)
     selected_add_id = str(st.session_state.get(f"selected_markup_{store}") or "")
     if selected_add_id not in {str(item.get("tag_id")) for item in on_page}:
@@ -1515,12 +1661,40 @@ def viewer() -> None:
             else:
                 st.caption(f"Page {pn} · no tag selected")
     with workspace_main:
+        if store == "tags":
+            visibility = building_visibility_control("building_visibility_viewer")
+            visible_records = visible_annotation_records(annotation_records, visibility, pn)
+        add_markers = []
+        for item in visible_records:
+            view_item = to_view(ROT, item)
+            building = str(item.get("building") or "")
+            add_markers.append({
+                "id": str(item.get("annotation_id") or item["tag_id"]),
+                "original_tag_id": str(item.get("original_tag_id") or item["tag_id"]),
+                "building": building,
+                "generated": bool(item.get("generated")),
+                "x": (float(view_item["x"]) + float(view_item["w"]) / 2)
+                     * raster_w / width
+                     + float(item.get("display_offset_x") or 0) * raster_w / width,
+                "source_x": (float(view_item["x"]) + float(view_item["w"]) / 2)
+                            * raster_w / width,
+                "y": (float(view_item["y"]) + float(view_item["h"]) / 2)
+                     * raster_h / height,
+                "name": label_of(item),
+                "display_name": (f"{label_of(item)} — {building}" if building
+                                 else label_of(item)),
+                "color": item.get("building_color"),
+            })
+        selected_view_id = next((str(item["id"]) for item in add_markers
+                                 if str(item["original_tag_id"]) == selected_add_id
+                                 and (visibility == ALL_BUILDINGS
+                                      and not item["generated"]
+                                      or item["building"].casefold()
+                                      == visibility.casefold())), selected_add_id)
         result = page_viewer(
             image=image_url, width=raster_w, height=raster_h,
-            markers=[{"id": str(t["tag_id"]), "x": (t["x"] + t["w"] / 2) * raster_w / width,
-                      "y": (t["y"] + t["h"] / 2) * raster_h / height,
-                      "name": label_of(t)} for t in shown_tags],
-            selected=selected_add_id,
+            markers=add_markers,
+            selected=selected_view_id,
             interactive_actions=True,
             page_number=pn, page_count=page_count, navigation_id="add",
             viewer_id="section4-add",
@@ -1536,7 +1710,7 @@ def viewer() -> None:
         event_id = str(result.get("event_id") or "")
         if event_id and event_id != st.session_state.get("seen_add_marker_event"):
             st.session_state.seen_add_marker_event = event_id
-            marker_id = str(result.get("id") or "")
+            marker_id = original_tag_id(str(result.get("id") or ""), annotation_records)
             st.session_state[f"selected_markup_{store}"] = marker_id
             marker = next((item for item in tags
                            if str(item.get("tag_id")) == marker_id), None)
@@ -1729,15 +1903,16 @@ with right:
     sheet_numbers = {pn: (info.get("sheet") or "") for pn, info in sheets.items()}
     st.download_button("Download Excel",
                         build_xlsx(tags, units, merge_table, sheet_numbers,
-                                   floor_summary=corrected_floor_summary,
-                                   unit_summary=unit_summary,
-                                   multilevel_audit=multilevel_audit), type="primary",
+                                   floor_summary=floor_summary,
+                                   unit_summary=unit_summary), type="primary",
                        file_name=f"{stem}_UNIT_MATRIX.xlsx",
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     if st.button("Build tagged PDF"):
         with st.spinner("Adding PDF review markups…"):
-            expanded = floor_summary if any(row["Multiplier"] > 1 for row in multilevel_audit) else None
-            st.session_state.tagged_pdf = build_pdf(pdf, tags, units, expanded)
+            floor_annotations = build_annotation_records(
+                tags, st.session_state.get("shared_buildings", {}))
+            st.session_state.tagged_pdf = build_pdf(
+                pdf, tags, units, floor_annotations=floor_annotations)
             st.session_state.tagged_pdf_path = str(save_tagged_pdf(st.session_state.tagged_pdf))
     if st.session_state.get("tagged_pdf"):
         open_col, download_col = st.columns([1, 1])

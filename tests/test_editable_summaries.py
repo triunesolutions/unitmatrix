@@ -83,7 +83,7 @@ class EditableSummaryTests(unittest.TestCase):
         floor_scan = source.index('st.success(f"**{len(tags)} units** found')
         floor_review = source.index('st.subheader("3. Check every tag")')
         floor_summary = source.index(
-            'st.tabs(["Section 3: Floor Tag List", "Floor Unit Summary"])')
+            '["Floor Tag List", "Floor Unit Summary", "Shared Buildings"]')
         unit_scan = source.index('st.success(f"**{len(units)} unit labels**')
         unit_summary = source.index('st.subheader("6. Unit Plan Summary")')
         unit_review = source.index('walkthrough(store="units"')
