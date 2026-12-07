@@ -15,7 +15,8 @@ UNASSIGNED = "(not placed)"
 
 
 def normalise(name: str) -> str:
-    return str(name or "").strip().upper()
+    """Identity key for names; spelling and case remain significant."""
+    return str(name or "").strip()
 
 
 def parents(summary: list[tuple[str, int]],

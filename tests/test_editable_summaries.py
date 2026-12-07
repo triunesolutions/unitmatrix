@@ -6,7 +6,8 @@ import pymupdf as fitz
 from openpyxl import load_workbook
 
 from core.export import build_pdf, build_xlsx, summarise
-from core.detect import detect_unit_types, display_unit_type
+from core.detect import (_join_stacked_unit_labels, _lines, detect_unit_types,
+                         display_unit_type)
 from core.match import matching_totals, merged_rows, parents
 from core.summary import (build_summary, group_id, natural_key, summary_pairs,
                           summary_totals)
@@ -99,12 +100,11 @@ class EditableSummaryTests(unittest.TestCase):
         self.assertEqual(source.count("show_summary_total(floor_summary_rows"), 1)
         self.assertEqual(source.count("show_summary_total(unit_summary_rows"), 1)
 
-    def test_display_summary_keeps_the_extracted_case(self):
-        records = [record("A2", 1, 10), record("a2", 2, 20, original=" a2 ")]
+    def test_display_summary_keeps_case_distinct_source_names_separate(self):
+        records = [record("A2", 1, 10), record("a2", 2, 20)]
         rows = build_summary(records, {}, "floor")
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["Name"], "A2")
-        self.assertEqual(rows[0]["Detected Qty"], 2)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual({row["Name"] for row in rows}, {"A2", "a2"})
 
     def test_corrected_floor_quantity_flows_through_matching_and_merge(self):
         records = [record("MA1", 1, 10) for _ in range(5)]
@@ -394,12 +394,84 @@ class EditableSummaryTests(unittest.TestCase):
                                ("UNIT TYPE A2b", "A2b")):
             self.assertEqual(display_unit_type(text), expected)
 
-    def test_review_session_rehydrates_unchanged_legacy_unit_names(self):
+    def test_display_name_keeps_arbitrary_suffix_and_only_removes_unit_prefix(self):
+        self.assertEqual(display_unit_type("UNIT A7 ANSI B"), "A7 ANSI B")
+        self.assertEqual(display_unit_type("UNIT A8 ANSI"), "A8 ANSI")
+        self.assertEqual(display_unit_type("UNIT Studio East 2"), "Studio East 2")
+
+    def test_detection_keeps_complete_unit_line_without_attaching_nearby_line(self):
+        document = fitz.open()
+        page = document.new_page(width=600, height=400)
+        page.insert_text((40, 80), "UNIT A7 ANSI B", fontsize=18)
+        page.insert_text((230, 80), "FIRE DAMPER", fontsize=10)
+        tags = detect_unit_types(page, 1)
+        tag = next(tag for tag in tags if tag["unit"] == "A7 ANSI B")
+        self.assertEqual(tag["matched_text"], "UNIT A7 ANSI B")
+        self.assertEqual(tag["source"], "PDF text")
+        self.assertTrue(_lines(page)[0].get("fragments"))
+
+    def test_detection_joins_stacked_blocks_and_keeps_adjacent_unit_independent(self):
+        document = fitz.open()
+        page = document.new_page(width=600, height=400)
+        page.insert_text((40, 80), "UNIT A7", fontsize=18, fontname="hebo")
+        page.insert_text((43, 100), "ANSI B", fontsize=18, fontname="hebo")
+        page.insert_text((43, 120), "AALG", fontsize=18, fontname="hebo")
+        page.insert_text((300, 80), "UNIT C1", fontsize=18, fontname="hebo")
+        tags = detect_unit_types(page, 1)
+        self.assertEqual({tag["unit"] for tag in tags}, {"A7 ANSI B AALG", "C1"})
+
+    def test_nearby_bedroom_line_does_not_change_original_tag_name(self):
+        document = fitz.open()
+        page = document.new_page(width=600, height=400)
+        page.insert_text((40, 80), "UNIT TYPE X", fontsize=20, fontname="hebo")
+        page.insert_text((40, 100), "1 BED", fontsize=12)
+        page.insert_text((400, 100), "GENERAL NOTE", fontsize=8)
+        tags = detect_unit_types(page, 1)
+        tag = next(tag for tag in tags if tag["matched_text"].startswith("UNIT TYPE"))
+        self.assertEqual(tag["unit"], "X")
+
+    def test_ocr_fragments_use_the_same_stacked_label_grouping(self):
+        lines = [
+            {"text": "UNIT A8", "bbox": fitz.Rect(40, 60, 100, 74),
+             "rotation": 0, "source": "OCR", "font": (), "font_size": 14,
+             "confidence": 91.0, "reading_order": 1,
+             "fragments": [{"text": "UNIT A8", "reading_order": 1, "confidence": 91.0}]},
+            {"text": "ANSI AALG", "bbox": fitz.Rect(42, 75, 105, 89),
+             "rotation": 0, "source": "OCR", "font": (), "font_size": 14,
+             "confidence": 88.0, "reading_order": 2,
+             "fragments": [{"text": "ANSI AALG", "reading_order": 2, "confidence": 88.0}]},
+        ]
+        grouped = _join_stacked_unit_labels(lines)
+        self.assertEqual(len(grouped), 1)
+        self.assertEqual(grouped[0]["text"], "UNIT A8 ANSI AALG")
+        self.assertEqual(grouped[0]["confidence"], 88.0)
+
+    def test_full_tag_name_is_distinct_from_exactly_named_unit_plan(self):
+        summary = [("A7", 1), ("A7 ANSI B", 1)]
+        cards, pool = parents(summary, ["A7"])
+        self.assertEqual(cards[0]["kids"], [{"tag": "A7", "qty": 1}])
+        self.assertEqual(pool, [{"tag": "A7 ANSI B", "qty": 1}])
+
+    def test_non_numeric_unit_name_uses_prominence_to_reject_unit_note(self):
+        document = fitz.open()
+        page = document.new_page(width=600, height=400)
+        page.insert_text((40, 70), "GENERAL NOTE", fontsize=8)
+        page.insert_text((40, 100), "UNIT HEATER", fontsize=8)
+        page.insert_text((40, 220), "UNIT ORCHID EAST", fontsize=20)
+        tags = detect_unit_types(page, 1)
+        self.assertEqual([tag["unit"] for tag in tags], ["ORCHID EAST"])
+
+    def test_review_session_does_not_reparse_stored_names(self):
         source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
         reindex = source[source.index("def reindex("):source.index("\n\ndef reconcile_match_rename")]
-        self.assertIn("display_unit_type(str(tag.get(\"matched_text\") or \"\"))", reindex)
-        self.assertIn("tag[\"unit\"] = tag[\"original_unit\"] = extracted", reindex)
-        self.assertIn('str(tag.get("unit") or "") == str(tag.get("original_unit") or "")', reindex)
+        self.assertNotIn("display_unit_type", reindex)
+        self.assertNotIn("tag[\"unit\"] =", reindex)
+
+    def test_case_distinct_tag_names_remain_distinct_in_floor_summary(self):
+        tags = [record("A7", 1, 10), record("a7", 1, 40)]
+        rows = build_summary(tags, {}, "floor")
+        self.assertEqual({row["Name"] for row in rows}, {"A7", "a7"})
+        self.assertEqual(sorted(summary_pairs(rows)), [("A7", 1), ("a7", 1)])
 
     def test_mixed_case_floor_name_is_preserved_through_excel(self):
         floor = [record("A1c", 1, 20)]

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;font:13px Arial,sans-serif;color:#25313c;background:#fff}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sheet{min-width:0}
+.title{font-weight:700;margin:0 0 5px}.canvas-wrap{width:100%;overflow:auto;background:#edf0f3;border:1px solid #cbd2d9;border-radius:5px;max-height:70vh}
+canvas{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}.hint{color:#626d78;line-height:1.35;margin:6px 0}
+.toolbar{display:flex;gap:6px;align-items:center;margin:5px 0}.toolbar button{border:1px solid #c6cdd4;background:#fff;border-radius:4px;padding:5px 8px;cursor:pointer}
+@media(max-width:760px){.pair{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="pair">
+ <section class="sheet"><p class="title" id="source-title">Source floor</p><div class="canvas-wrap"><canvas id="source-canvas"></canvas></div></section>
+ <section class="sheet"><p class="title" id="target-title">Target floor</p><div class="canvas-wrap"><canvas id="target-canvas"></canvas></div></section>
+</div>
+<div class="toolbar"><button id="finish" type="button">Finish region</button><button id="cancel" type="button">Cancel drawing</button></div>
+<p class="hint" id="hint"></p>
+<script>
+const $=id=>document.getElementById(id);let args={},draft={source:[],target:[]},pendingAnchor=null,seq=0;
+function post(message){parent.postMessage(Object.assign({isStreamlitMessage:true},message),"*")}
+function emit(value){post({type:"streamlit:setComponentValue",dataType:"json",value})}
+function imageFor(src){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=src})}
+function canvasSize(canvas,im){const w=Math.max(320,Math.min(920,canvas.parentElement.clientWidth-2));canvas.width=w;canvas.height=Math.round(w*im.height/im.width);return {w:canvas.width,h:canvas.height}}
+function drawPolygon(ctx,poly,w,h,color,label,dash=[]){if(!poly||poly.length<2)return;ctx.save();ctx.beginPath();poly.forEach((p,i)=>{const x=p[0]*w,y=p[1]*h;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});if(poly.length>=3)ctx.closePath();ctx.setLineDash(dash);ctx.lineWidth=2.2;ctx.strokeStyle=color;ctx.fillStyle=color+'22';if(poly.length>=3)ctx.fill();ctx.stroke();ctx.setLineDash([]);const p=poly[0];ctx.fillStyle=color;ctx.font='bold 12px Arial';ctx.fillText(label||'',p[0]*w+4,p[1]*h-4);ctx.restore()}
+async function render(){if(!args.source_image||!args.target_image)return;const [si,ti]=await Promise.all([imageFor(args.source_image),imageFor(args.target_image)]);const canvases={source:$('source-canvas'),target:$('target-canvas')};for(const side of ['source','target']){const c=canvases[side],im=side==='source'?si:ti,{w,h}=canvasSize(c,im),ctx=c.getContext('2d');ctx.clearRect(0,0,w,h);ctx.drawImage(im,0,0,w,h);}
+ $('source-title').textContent=args.source_title||'Source floor';$('target-title').textContent=args.target_title||'Target floor';
+ const sc=canvases.source,tc=canvases.target,sctx=sc.getContext('2d'),tctx=tc.getContext('2d');
+ (args.source_regions||[]).forEach((r,i)=>drawPolygon(sctx,r.polygon,sc.width,sc.height,'#e97817',`S${i+1}`));
+ (args.target_regions||[]).forEach((r,i)=>drawPolygon(tctx,r.polygon,tc.width,tc.height,'#2476b9',`T${i+1}`));
+ drawPolygon(sctx,draft.source,sc.width,sc.height,'#e97817','drawing');
+ drawPolygon(tctx,draft.target,tc.width,tc.height,'#2476b9','drawing');
+ (args.anchors||[]).forEach((a,i)=>{for(const [side,key] of [['source','source'],['target','target']]){const c=canvases[side],ctx=c.getContext('2d'),p=a[key];ctx.beginPath();ctx.arc(p[0]*c.width,p[1]*c.height,5,0,Math.PI*2);ctx.fillStyle='#bd2a45';ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 10px Arial';ctx.fillText(String(i+1),p[0]*c.width-3,p[1]*c.height+3)}});
+ if(args.transform){(args.source_regions||[]).forEach((r,i)=>{const mapped=r.polygon.map(([x,y])=>[args.transform[0]*x+args.transform[1]*y+args.transform[2],args.transform[3]*x+args.transform[4]*y+args.transform[5]]);drawPolygon(tctx,mapped,tc.width,tc.height,'#f0a620',`S${i+1}→`,[6,4])})}
+ const mode=args.mode||'source-region';const selected=mode==='source-region'?'Draw a source apartment outline, then select its source tag in the controls.':mode==='target-region'?'Draw each target apartment outline independently.':mode==='anchor-source'?'Click a recognizable source drawing feature to add an alignment anchor.':mode==='anchor-target'?'Click the same feature on the target drawing to complete its anchor pair.':'Review mode: use the controls to approve, reject, or correct mappings.';
+ $('hint').textContent=selected+' Click around an outline; press Enter or Finish region to close it. Esc cancels the current outline.';
+}
+function point(event,canvas){const r=canvas.getBoundingClientRect();return [Math.max(0,Math.min(1,(event.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(event.clientY-r.top)/r.height))]}
+for(const side of ['source','target']){$(side+'-canvas').addEventListener('pointerdown',event=>{if(!['source-region','target-region','anchor-source','anchor-target'].includes(args.mode))return;const p=point(event,event.currentTarget);if(args.mode.startsWith('anchor-')){if((args.mode==='anchor-source'&&side!=='source')||(args.mode==='anchor-target'&&side!=='target'))return;if(args.mode==='anchor-source')emit({type:'anchor_source',point:p,event_id:Date.now()+'-'+(++seq)});else emit({type:'anchor_target',point:p,event_id:Date.now()+'-'+(++seq)});return}if((args.mode==='source-region'&&side!=='source')||(args.mode==='target-region'&&side!=='target'))return;draft[side].push(p);render();});}
+function finish(){const side=args.mode==='source-region'?'source':args.mode==='target-region'?'target':null;if(!side||draft[side].length<3)return;emit({type:'region',side,polygon:draft[side],event_id:Date.now()+'-'+(++seq)});draft[side]=[]}
+$('finish').onclick=finish;$('cancel').onclick=()=>{draft={source:[],target:[]};render()};window.addEventListener('keydown',e=>{if(e.key==='Enter')finish();if(e.key==='Escape'){$('cancel').click()}});
+window.addEventListener('message',event=>{if(event.data?.type==='streamlit:render'){args=event.data.args||{};render();post({type:'streamlit:setFrameHeight',height:Math.max(420,Math.min(1100,Math.max($('source-canvas').height,$('target-canvas').height)+100))})}});
+post({type:'streamlit:componentReady',apiVersion:1});post({type:'streamlit:setFrameHeight',height:720});
+</script>
+</body></html>

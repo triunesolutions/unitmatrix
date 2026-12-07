@@ -28,3 +28,12 @@ def move_markup(tag: dict[str, Any], center_x: float, center_y: float) -> None:
         raise ValueError("Markup dimensions must be positive")
     tag["adjusted_x"] = center_x - width / 2
     tag["adjusted_y"] = center_y - height / 2
+
+
+def restore_markup_position(tag: dict[str, Any], previous: dict[str, Any]) -> None:
+    """Restore saved visual coordinates while leaving detection geometry intact."""
+    for key in ("adjusted_x", "adjusted_y"):
+        if previous.get(f"had_{key}"):
+            tag[key] = previous.get(key)
+        else:
+            tag.pop(key, None)

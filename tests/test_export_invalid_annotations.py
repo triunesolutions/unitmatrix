@@ -70,6 +70,23 @@ class InvalidPdfAnnotationTests(unittest.TestCase):
             self.assertLessEqual(annotation.rect.x1, bounds.x1)
             self.assertLessEqual(annotation.rect.y1, bounds.y1)
 
+    def test_rotated_sheet_marker_keeps_detection_position_after_export(self):
+        document = fitz.open()
+        page = document.new_page(width=2160, height=3024)
+        page.set_rotation(270)
+        pdf = document.tobytes()
+        detected = tag("A3b", x=1510.1, y=2228.5, w=18.9, h=137.3)
+        output = fitz.open(stream=build_pdf(pdf, [detected]), filetype="pdf")
+        page = output[0]
+        marker = next(a for a in page.annots() if a.info.get("subject") == "FLOOR UNIT")
+        rendered = marker.rect * page.rotation_matrix
+        expected = fitz.Point(detected["x"] + detected["w"] / 2,
+                              detected["y"] + detected["h"] / 2) * page.rotation_matrix
+        actual = fitz.Point((rendered.x0 + rendered.x1) / 2,
+                            (rendered.y0 + rendered.y1) / 2)
+        self.assertAlmostEqual(actual.x, expected.x, places=2)
+        self.assertAlmostEqual(actual.y, expected.y, places=2)
+
 
 if __name__ == "__main__":
     unittest.main()

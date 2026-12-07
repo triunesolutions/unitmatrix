@@ -4,18 +4,13 @@ from __future__ import annotations
 from typing import Any
 
 from .export import label_of
-from .match import normalise
 from .sorting import natural_key
-from .tagrename import normalised_original
 
 
 def group_id(record: dict[str, Any], category: str) -> str:
     """Stable per-category ID for a global original-name group."""
-    original = normalised_original(record)
+    original = str(record.get("original_unit") or "")
     if original:
-        if category == "unit":
-            # Unit-plan display names preserve case and remain separate in summaries.
-            original = str(record.get("original_unit") or "").strip()
         return f"{category}:name:{original}"
     # Unnamed detections do not form a rename group; retain each occurrence separately.
     identity = record.get("tag_id") or (record.get("page"), record.get("x"),
@@ -47,7 +42,7 @@ def summary_pairs(rows: list[dict[str, Any]], quantity_key: str = "Corrected Qty
     grouped: dict[str, list[Any]] = {}
     for row in rows:
         label = str(row["Name"])
-        key = normalise(label)
+        key = label
         values = grouped.setdefault(key, [label, 0])
         if natural_key(label) < natural_key(values[0]):
             values[0] = label

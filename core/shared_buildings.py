@@ -11,6 +11,32 @@ ALL_BUILDINGS = "__UNIT_MATRIX_ALL_BUILDINGS__"
 BUILDING_MARKER_OFFSET_PT = 20.0
 
 
+def sync_shared_building_page_selection(state: Any, selected_page: Any,
+                                        available_pages: list[int],
+                                        page_count: int) -> int | None:
+    """Update review navigation state for a valid, changed Shared Buildings page."""
+    try:
+        target = int(selected_page)
+        total = int(page_count)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not 1 <= target <= total or target not in set(available_pages):
+        return None
+    try:
+        current = int(state.get("review_page_tags"))
+    except (TypeError, ValueError, OverflowError):
+        current = None
+    if target == current:
+        return None
+    view_state = state.setdefault(
+        "review_view_tags", {"mode": "context", "focus_request": 0})
+    view_state.setdefault("focus_request", 0)
+    state["review_page_tags"] = target
+    view_state["page_navigation"] = True
+    view_state["focus_request"] += 1
+    return target
+
+
 def building_marker_color(building: str) -> str:
     """Return a stable, distinct marker color for a configured building name."""
     digest = hashlib.sha256(str(building).casefold().encode("utf-8")).digest()
@@ -30,6 +56,26 @@ def normalise_building_names(names: list[Any] | tuple[Any, ...]) -> list[str]:
             result.append(name)
             seen.add(key)
     return result
+
+
+def parse_building_names(text: str) -> list[str]:
+    """Parse a newline-separated building list, trimming and deduplicating names."""
+    return normalise_building_names(str(text or "").splitlines())
+
+
+def apply_bulk_building_names(configuration: dict[Any, Any], page: int,
+                              names: list[Any] | tuple[Any, ...],
+                              mode: str) -> dict[str, list[str]]:
+    """Apply bulk names to one page while preserving the page-to-list data model."""
+    unique_names = normalise_building_names(names)
+    if not unique_names:
+        raise ValueError("At least one nonblank building name is required.")
+    if mode == "add":
+        unique_names = normalise_building_names(
+            [*assigned_buildings(configuration, page), *unique_names])
+    elif mode != "replace":
+        raise ValueError("Bulk assignment mode must be 'add' or 'replace'.")
+    return set_page_buildings(configuration, page, unique_names)
 
 
 def set_page_buildings(configuration: dict[Any, Any], page: int,

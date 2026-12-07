@@ -43,6 +43,10 @@ def _floor(tag: dict[str, Any]) -> str:
 
 def _tag_marker_rect(tag: dict[str, Any], page: fitz.Page) -> fitz.Rect | None:
     """Return a marker rectangle using display-only offsets on derived annotations."""
+    # Detection and PDF annotations use the unrotated page coordinate system.
+    # page.rect reflects /Rotate, so clipping against it truncates tags on rotated
+    # sheets whose unrotated height exceeds the displayed width/height.
+    bounds = fitz.Rect(page.cropbox)
     tag_id = tag.get("tag_id", "?")
     page_number = tag.get("page", "?")
     try:
@@ -60,20 +64,20 @@ def _tag_marker_rect(tag: dict[str, Any], page: fitz.Page) -> fitz.Rect | None:
         half = MARKER_SIZE / 2
         box = fitz.Rect(center_x - half, center_y - half,
                         center_x + half, center_y + half)
-        clipped = box & page.rect
+        clipped = box & bounds
         if clipped.is_empty or clipped.width <= 0 or clipped.height <= 0:
             raise ValueError("rectangle is empty after clipping to page")
         # Square annotations extend one point beyond their stored rectangle for the
         # stroke. Keep that rendered stroke inside the page edge as well.
         stroke_inset = 1.1
-        if clipped.x0 <= page.rect.x0:
-            clipped.x0 = min(page.rect.x0 + stroke_inset, clipped.x1)
-        if clipped.y0 <= page.rect.y0:
-            clipped.y0 = min(page.rect.y0 + stroke_inset, clipped.y1)
-        if clipped.x1 >= page.rect.x1:
-            clipped.x1 = max(page.rect.x1 - stroke_inset, clipped.x0)
-        if clipped.y1 >= page.rect.y1:
-            clipped.y1 = max(page.rect.y1 - stroke_inset, clipped.y0)
+        if clipped.x0 <= bounds.x0:
+            clipped.x0 = min(bounds.x0 + stroke_inset, clipped.x1)
+        if clipped.y0 <= bounds.y0:
+            clipped.y0 = min(bounds.y0 + stroke_inset, clipped.y1)
+        if clipped.x1 >= bounds.x1:
+            clipped.x1 = max(bounds.x1 - stroke_inset, clipped.x0)
+        if clipped.y1 >= bounds.y1:
+            clipped.y1 = max(bounds.y1 - stroke_inset, clipped.y0)
         if clipped.is_empty or clipped.width <= 0 or clipped.height <= 0:
             raise ValueError("rectangle is empty after accounting for marker stroke")
         if not all(math.isfinite(value) for value in clipped):
@@ -248,18 +252,19 @@ def build_pdf(pdf_bytes: bytes, tags: list[dict[str, Any]],
 
                 font_size = 9.0
                 label_height = font_size + 6.0
-                page_width = page.rect.width
+                bounds = fitz.Rect(page.cropbox)
+                page_width = bounds.width
                 label_width = min(max(box.width + 8, len(display_name) * font_size * 0.64 + 8),
                                   220.0, page_width)
-                label_x0 = min(max(box.x1 + 3, page.rect.x0),
-                               page.rect.x1 - label_width)
+                label_x0 = min(max(box.x1 + 3, bounds.x0),
+                               bounds.x1 - label_width)
                 label_y1 = box.y0 - 1.5
                 label_y0 = label_y1 - label_height
-                if label_y0 < page.rect.y0:
+                if label_y0 < bounds.y0:
                     label_y0 = box.y1 + 1.5
                     label_y1 = label_y0 + label_height
-                label_y1 = min(label_y1, page.rect.y1)
-                label_y0 = max(page.rect.y0, label_y1 - label_height)
+                label_y1 = min(label_y1, bounds.y1)
+                label_y0 = max(bounds.y0, label_y1 - label_height)
                 caption_box = fitz.Rect(label_x0, label_y0,
                                         label_x0 + label_width, label_y1)
                 if (caption_box.is_empty or caption_box.width <= 0

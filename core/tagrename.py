@@ -5,8 +5,8 @@ from typing import Any
 
 
 def normalised_original(tag: dict[str, Any]) -> str:
-    """Case and whitespace insensitive key for an immutable original tag name."""
-    return " ".join(str(tag.get("original_unit") or "").split()).casefold()
+    """Exact immutable source spelling used as the rename group identity."""
+    return str(tag.get("original_unit") or "")
 
 
 def propagate_rename(tags: list[dict[str, Any]], current: dict[str, Any],
@@ -19,7 +19,6 @@ def propagate_rename(tags: list[dict[str, Any]], current: dict[str, Any],
         current["unit"] = new_name
         return
     for tag in tags:
-        other = (str(tag.get("original_unit") or "").strip() if case_sensitive
-                 else normalised_original(tag))
+        other = normalised_original(tag)
         if other == group:
             tag["unit"] = new_name

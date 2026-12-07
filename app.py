@@ -27,20 +27,30 @@ from PIL import Image, ImageDraw
 
 import streamlit.components.v1 as components
 
-from core.detect import detect_unit_tags, detect_unit_types, display_unit_type, page_title
+from core.detect import detect_unit_tags, detect_unit_types, page_title
 from core.bluebeam import open_tagged_pdf_in_bluebeam, save_tagged_pdf
+from core.building_suggestions import (selected_suggestion_names,
+                                       suggest_building_names)
 from core.export import build_pdf, build_xlsx, label_of, summarise
+from core.floor_correspondence import (affine_from_anchors, make_copied_tag,
+                                       propose_matches, registration_error)
 from core.match import UNASSIGNED, matching_totals, merged_rows, normalise, parents
-from core.markups import displayed_tag, move_markup
+from core.markups import displayed_tag, move_markup, restore_markup_position
 from core.review_crop import pixmap_origin, review_crop_rect, review_view_size
 from core.sheets import sheet_index
 from core.summary import (build_summary, group_id, natural_key, summary_pairs,
                           summary_totals)
 from core.shared_buildings import (ALL_BUILDINGS, all_building_names,
-                                   assigned_buildings, build_annotation_records,
+                                   apply_bulk_building_names, assigned_buildings,
+                                   build_annotation_records,
                                    build_shared_summary, original_tag_id,
-                                   set_page_buildings, visible_annotation_records)
-from core.tagdelete import archive_record_delete, restore_record_delete
+                                   parse_building_names,
+                                   set_page_buildings,
+                                   sync_shared_building_page_selection,
+                                   visible_annotation_records)
+from core.selection import existing_record_ids, toggle_selection
+from core.tagdelete import (archive_record_batch, archive_record_delete,
+                            restore_record_delete)
 from core.tagrename import normalised_original, propagate_rename
 from core.unitlabels import detect_unit_labels, suggest_unit_label_pages
 
@@ -54,6 +64,9 @@ page_viewer = components.declare_component(
     "unit_matrix_page_viewer", path=str(Path(__file__).parent / "components" / "page_viewer"))
 tag_table = components.declare_component(
     "unit_matrix_tag_table", path=str(Path(__file__).parent / "components" / "tag_table"))
+floor_correspondence_view = components.declare_component(
+    "unit_matrix_floor_correspondence",
+    path=str(Path(__file__).parent / "components" / "floor_correspondence"))
 
 st.set_page_config(page_title="Unit Matrix — Review", page_icon="✅", layout="wide")
 
@@ -182,12 +195,31 @@ TAG_BOX = 26.0
 VIEW_W, VIEW_H = 980, 660
 
 
+def _remove_generated_unit_markups(page: fitz.Page) -> None:
+    """Hide prior Unit Matrix review annotations from source-page rasters only.
+
+    The live SVG layer draws the current records. Exported review annotations in an
+    uploaded PDF must not be painted into the raster as a second marker layer.
+    Unrelated PDF annotations remain visible.
+    """
+    for annot in list(page.annots() or []):
+        info = annot.info
+        author = str(info.get("title") or "").strip().casefold()
+        subject = str(info.get("subject") or "").strip().casefold()
+        if author in {"unit matrix", "triunetakeoff"} \
+                and subject in {"floor unit", "unit plan", "unit name"}:
+            page.delete_annot(annot)
+
+
 # ----------------------------------------------------------------- rendering helpers
 @st.cache_data(show_spinner=False, max_entries=512)
-def thumbnail(file_hash: str, _pdf: bytes, pn: int, zoom: float = THUMB_ZOOM) -> Image.Image:
+def thumbnail(file_hash: str, _pdf: bytes, pn: int, zoom: float = THUMB_ZOOM) -> bytes:
+    """Return a compact cached JPEG so reruns do not re-encode a PIL image."""
     with fitz.open(stream=_pdf, filetype="pdf") as doc:
-        pix = doc[pn - 1].get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
-        return Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+        page = doc[pn - 1]
+        _remove_generated_unit_markups(page)
+        pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+        return pix.tobytes("jpeg", jpg_quality=82)
 
 
 @st.cache_data(show_spinner=False, max_entries=128)
@@ -195,23 +227,21 @@ def full_page(file_hash: str, _pdf: bytes, pn: int) -> tuple[str, int, int]:
     """Full upright page raster; dimensions retain the page's rendered aspect ratio."""
     with fitz.open(stream=_pdf, filetype="pdf") as doc:
         page = doc[pn - 1]
+        _remove_generated_unit_markups(page)
         pix = page.get_pixmap(matrix=fitz.Matrix(1, 1), alpha=False)
         image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
         return image_data_url(image), pix.width, pix.height
 
 
 @st.cache_data(show_spinner=False, max_entries=24)
-def selection_preview_image(file_hash: str, _pdf: bytes, pn: int) -> tuple[str, int, int]:
-    """Render a detailed, screen-sized selection preview from the PDF page."""
+def selection_preview_image(file_hash: str, _pdf: bytes, pn: int) -> tuple[bytes, int, int]:
+    """Render and cache a detailed JPEG page for the selection preview panel."""
     with fitz.open(stream=_pdf, filetype="pdf") as doc:
         page = doc[pn - 1]
+        _remove_generated_unit_markups(page)
         scale = min(2.0, 4200 / max(page.rect.width, page.rect.height))
         pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
-        image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-        buffer = io.BytesIO()
-        image.save(buffer, format="JPEG", quality=90, optimize=True)
-        data = base64.b64encode(buffer.getvalue()).decode("ascii")
-        return "data:image/jpeg;base64," + data, pix.width, pix.height
+        return pix.tobytes("jpeg", jpg_quality=88), pix.width, pix.height
 
 
 @st.cache_data(show_spinner=False, max_entries=6)
@@ -219,6 +249,7 @@ def review_page_image(file_hash: str, _pdf: bytes, pn: int) -> tuple[str, int, i
     """Screen-sized review raster with a small bounded cache, isolated from Section 4."""
     with fitz.open(stream=_pdf, filetype="pdf") as doc:
         page = doc[pn - 1]
+        _remove_generated_unit_markups(page)
         scale = min(1.0, 2600 / max(page.rect.width, page.rect.height))
         pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
         image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
@@ -228,11 +259,28 @@ def review_page_image(file_hash: str, _pdf: bytes, pn: int) -> tuple[str, int, i
         return "data:image/jpeg;base64," + data, pix.width, pix.height
 
 
+@st.cache_data(show_spinner=False, max_entries=24)
+def review_text_obstacles(file_hash: str, _pdf: bytes, pn: int,
+                          raster_w: int, raster_h: int) -> list[list[float]]:
+    """Return upright PDF text bounds to keep auto-placed labels out of the way."""
+    with fitz.open(stream=_pdf, filetype="pdf") as doc:
+        page = doc[pn - 1]
+        sx, sy = raster_w / page.rect.width, raster_h / page.rect.height
+        boxes = []
+        for block in page.get_text("dict").get("blocks", []):
+            for line in block.get("lines", []):
+                bounds = (fitz.Rect(line["bbox"]) * page.rotation_matrix).normalize()
+                boxes.append([bounds.x0 * sx, bounds.y0 * sy,
+                              bounds.x1 * sx, bounds.y1 * sy])
+        return boxes
+
+
 @st.cache_data(show_spinner=False, max_entries=48)
 def review_thumbnail(file_hash: str, _pdf: bytes, pn: int) -> Image.Image:
     """Small review-only thumbnail; Section 4 continues to use its existing cache."""
     with fitz.open(stream=_pdf, filetype="pdf") as doc:
         page = doc[pn - 1]
+        _remove_generated_unit_markups(page)
         scale = min(0.10, 300 / max(page.rect.width, page.rect.height))
         pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
         return Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
@@ -314,6 +362,7 @@ def count_page(page: fitz.Page, pn: int) -> list[dict]:
 
 @st.cache_data(show_spinner=False, max_entries=512)
 def tag_counts(file_hash: str, _pdf: bytes, pn: int) -> int:
+    """Cache page counts independently so completed work survives later reruns."""
     with fitz.open(stream=_pdf, filetype="pdf") as doc:
         return len(count_page(doc[pn - 1], pn))
 
@@ -407,14 +456,8 @@ def reindex(store: str = "tags") -> list[dict]:
         seen_ids.add(record_id)
         # Backward compatibility for records already present in a live session.
         tag.setdefault("original_unit", str(tag.get("unit") or ""))
-        # Rehydrate unchanged detections in an open session created by the old
-        # uppercasing extractor. Deliberate user edits (unit != original_unit) survive.
-        if (tag.get("source") == "PDF text"
-                and str(tag.get("unit") or "") == str(tag.get("original_unit") or "")):
-            extracted = display_unit_type(str(tag.get("matched_text") or ""))
-            compact = lambda value: re.sub(r"[^A-Za-z0-9]", "", str(value)).casefold()
-            if extracted and compact(extracted) == compact(tag["unit"]):
-                tag["unit"] = tag["original_unit"] = extracted
+        # Stored detection names are authoritative; re-parsing matched_text here can
+        # lose meaningful label text and overwrite a correct name.
         tag["_i"] = i
     return tags
 
@@ -536,11 +579,40 @@ def delete_active_record(store: str, category: str, record_id: str) -> bool:
         matching_state=st.session_state.get("match"))
     st.session_state[store] = active
     st.session_state.deleted_records = archive
+    st.session_state.setdefault("markup_undo", []).append({"type": "delete"})
     st.session_state[correction_state] = corrections
+    st.session_state[f"selected_record_ids_{store}"] = []
     st.session_state.pending_delete = None
     st.session_state.record_revision = int(st.session_state.get("record_revision", 0)) + 1
     regenerate_tagged_pdf()
     return True
+
+
+def delete_active_records(store: str, category: str, record_ids: list[str]) -> int:
+    """Delete selected records from exactly one workflow as one undoable batch."""
+    records = st.session_state.get(store) or []
+    valid_ids = existing_record_ids(records, record_ids)
+    if not valid_ids:
+        return 0
+    correction_state = "unit_qty_corrections" if category == "unit" else "floor_qty_corrections"
+    targets = {str(item.get("tag_id")): item for item in records}
+    correction_keys = {record_id: group_id(targets[record_id], category)
+                       for record_id in valid_ids}
+    batch_id = uuid.uuid4().hex
+    active, archive, corrections = archive_record_batch(
+        records, valid_ids, st.session_state.get("deleted_records", []),
+        st.session_state.get(correction_state, {}), category=category,
+        correction_keys=correction_keys, batch_id=batch_id,
+        matching_state=st.session_state.get("match"))
+    st.session_state[store] = active
+    st.session_state.deleted_records = archive
+    st.session_state.setdefault("markup_undo", []).append({"type": "delete"})
+    st.session_state[correction_state] = corrections
+    st.session_state.pending_delete = None
+    st.session_state[f"selected_record_ids_{store}"] = []
+    st.session_state.record_revision = int(st.session_state.get("record_revision", 0)) + 1
+    regenerate_tagged_pdf()
+    return len(valid_ids)
 
 
 def rename_active_record(store: str, record_id: str, name: str) -> bool:
@@ -560,7 +632,7 @@ def rename_active_record(store: str, record_id: str, name: str) -> bool:
     return True
 
 
-def undo_latest_record_delete() -> bool:
+def _undo_one_record_delete() -> bool:
     deleted = st.session_state.get("deleted_records") or []
     if not deleted:
         return False
@@ -636,6 +708,70 @@ def undo_latest_record_delete() -> bool:
     return True
 
 
+def undo_latest_record_delete() -> bool:
+    """Restore one deletion, or the complete latest bulk-delete batch."""
+    deleted = st.session_state.get("deleted_records") or []
+    batch_id = str(deleted[-1].get("batch_id") or "") if deleted else ""
+    if batch_id:
+        count = 0
+        for entry in reversed(deleted):
+            if entry.get("batch_id") != batch_id:
+                break
+            count += 1
+        restored = 0
+        for _ in range(count):
+            if not _undo_one_record_delete():
+                break
+            restored += 1
+        return restored == count
+    return _undo_one_record_delete()
+
+
+def record_markup_move(store: str, tag: dict, center_x: float, center_y: float) -> None:
+    """Move one visual marker and save its prior position as one Undo action."""
+    previous = {
+        "had_adjusted_x": "adjusted_x" in tag,
+        "adjusted_x": tag.get("adjusted_x"),
+        "had_adjusted_y": "adjusted_y" in tag,
+        "adjusted_y": tag.get("adjusted_y"),
+    }
+    move_markup(tag, center_x, center_y)
+    st.session_state.setdefault("markup_undo", []).append({
+        "type": "move", "store": store,
+        "tag_id": str(tag.get("tag_id", "")), "previous": previous,
+    })
+    st.session_state.tagged_pdf = None
+    st.session_state.tagged_pdf_path = None
+    st.session_state.record_revision = int(st.session_state.get("record_revision", 0)) + 1
+
+
+def undo_latest_markup_action() -> bool:
+    """Undo the newest move or deletion, retaining legacy deletion Undo."""
+    actions = st.session_state.get("markup_undo") or []
+    if not actions:
+        return undo_latest_record_delete()
+    action = actions[-1]
+    if action.get("type") == "delete":
+        if undo_latest_record_delete():
+            actions.pop()
+            return True
+        return False
+    if action.get("type") != "move":
+        return False
+    actions.pop()
+    records = st.session_state.get(action.get("store")) or []
+    target = next((item for item in records
+                   if str(item.get("tag_id", "")) == action.get("tag_id")), None)
+    if target is None:
+        return False
+    restore_markup_position(target, action.get("previous") or {})
+    st.session_state.tagged_pdf = None
+    st.session_state.tagged_pdf_path = None
+    st.session_state.record_revision = int(st.session_state.get("record_revision", 0)) + 1
+    regenerate_tagged_pdf()
+    return True
+
+
 def handle_tag_table_event(store: str, result: dict | None,
                           cursor_key: str | None = None) -> None:
     if not result or result.get("type") not in {
@@ -664,6 +800,7 @@ def handle_tag_table_event(store: str, result: dict | None,
                 index for index, item in enumerate(records)
                 if str(item.get("tag_id", "")) == record_id)
             st.session_state[f"review_page_{store}"] = int(target["page"])
+            st.session_state[f"selected_record_ids_{store}"] = []
             view_state = st.session_state.setdefault(
                 f"review_view_{store}", {"mode": "context", "focus_request": 0})
             view_state["page_navigation"] = False
@@ -817,6 +954,13 @@ def building_visibility_control(widget_key: str) -> str:
         key=widget_key, on_change=_save_building_visibility, args=(widget_key,))
 
 
+def _navigate_review_to_shared_floor_plan(pages: list[int], total_pages: int) -> None:
+    """Sync a changed Shared Buildings selection with the review PDF viewer."""
+    sync_shared_building_page_selection(
+        st.session_state, st.session_state.get("shared_buildings_page"),
+        pages, total_pages)
+
+
 def shared_buildings_tab(records: list[dict]) -> None:
     """Edit explicit building assignments for one selected floor-plan page."""
     pages = sorted(set(int(page) for page in (st.session_state.get("pages") or [])))
@@ -824,7 +968,9 @@ def shared_buildings_tab(records: list[dict]) -> None:
         st.info("Count floor-plan pages before configuring shared buildings.")
         return
     page = st.selectbox("Floor Plan", pages, format_func=page_label,
-                        key="shared_buildings_page")
+                        key="shared_buildings_page",
+                        on_change=_navigate_review_to_shared_floor_plan,
+                        args=(pages, page_count))
     configuration = st.session_state.setdefault("shared_buildings", {})
     buildings = assigned_buildings(configuration, page)
 
@@ -858,6 +1004,111 @@ def shared_buildings_tab(records: list[dict]) -> None:
     notice = st.session_state.pop("shared_buildings_notice", None)
     if notice:
         st.success(notice)
+
+    bulk_key = f"shared_building_bulk_names_{page}"
+    suggestion_key = f"shared_building_suggestions_{file_hash}"
+    st.markdown("**Auto-suggest building names**")
+    st.caption("Suggestions are drawn from explicit floor/level labels and building "
+               "identifiers found in the PDF. They are PDF-wide; review which names "
+               "belong to this selected floor plan.")
+    if st.button("Auto-Suggest Building Names",
+                 key=f"shared_building_suggest_button_{file_hash}"):
+        with st.spinner("Reviewing drawing text for building names…"):
+            with fitz.open(stream=pdf, filetype="pdf") as document:
+                st.session_state[suggestion_key] = suggest_building_names(document)
+
+    suggestions = st.session_state.get(suggestion_key)
+    if suggestions is not None:
+        if not suggestions:
+            st.info("No explicit building names or unambiguous sequence gaps were found.")
+        else:
+            select_col, clear_col = st.columns(2)
+            select_all = select_col.button(
+                "Select All", key=f"shared_building_suggest_select_all_{file_hash}")
+            clear_selection = clear_col.button(
+                "Clear Selection", key=f"shared_building_suggest_clear_{file_hash}")
+            selected_labels = []
+            selected_edits = {}
+            for suggestion in suggestions:
+                token = hashlib.sha256(
+                    f"{file_hash}:{suggestion['kind']}:{suggestion['name']}".encode(
+                        "utf-8")).hexdigest()[:12]
+                selected_key = f"shared_building_suggestion_selected_{token}"
+                edit_key = f"shared_building_suggestion_edit_{token}"
+                if select_all:
+                    st.session_state[selected_key] = True
+                elif clear_selection:
+                    st.session_state[selected_key] = False
+                st.session_state.setdefault(selected_key, False)
+                st.session_state.setdefault(edit_key, suggestion["name"])
+                row_left, row_right = st.columns([1, 3])
+                title = suggestion["name"]
+                if suggestion["kind"] == "inferred":
+                    title += " · inferred sequence"
+                row_left.checkbox(title, key=selected_key)
+                row_right.text_input("Edit suggested name", key=edit_key,
+                                     label_visibility="collapsed")
+                references = ", ".join(suggestion.get("source_refs") or [])
+                if suggestion["kind"] == "inferred":
+                    st.warning(suggestion["evidence"] +
+                               (f" Supporting pages: {references}." if references else ""))
+                else:
+                    st.caption(f"Direct text evidence: {suggestion['evidence']}. "
+                               f"Source: {references or 'PDF text'}.")
+                if st.session_state.get(selected_key):
+                    selected_labels.append(suggestion["name"])
+                    selected_edits[suggestion["name"]] = st.session_state.get(
+                        edit_key, suggestion["name"])
+            selected_labels = selected_suggestion_names(suggestions, selected_labels)
+            chosen_names = parse_building_names(
+                "\n".join(selected_edits[name] for name in selected_labels))
+            st.caption(f"Selected building names: **{len(chosen_names)}**")
+            st.caption("Using suggestions copies them into the bulk editor. You must still "
+                       "choose Add or Replace and click Save Assignments.")
+            if st.button("Use Selected Suggestions",
+                         key=f"shared_building_suggest_use_{file_hash}",
+                         disabled=not chosen_names):
+                current_text = st.session_state.get(bulk_key, "")
+                st.session_state[bulk_key] = "\n".join(parse_building_names(
+                    "\n".join([current_text, *chosen_names])))
+
+    st.markdown("**Bulk assign building names**")
+    st.caption("Enter one building name per line. Blank lines are ignored and duplicate "
+               "names are collapsed without regard to case.")
+    bulk_text = st.text_area(
+        "Building names", key=bulk_key,
+        placeholder="LEVEL 7\nLEVEL 8\nLEVEL 9")
+    bulk_names = parse_building_names(bulk_text)
+    raw_nonblank = [line for line in str(bulk_text or "").splitlines()
+                    if " ".join(line.split())]
+    duplicate_count = len(raw_nonblank) - len(bulk_names)
+    if bulk_names:
+        st.write(f"**Valid unique names ({len(bulk_names)}):** " +
+                 ", ".join(bulk_names))
+    else:
+        st.caption("No valid building names entered yet.")
+    if duplicate_count:
+        st.caption(f"{duplicate_count} duplicate name(s) will be included only once.")
+    bulk_mode_label = st.radio(
+        "Apply these names by", ["Add to existing assignments",
+                                 "Replace existing assignments"],
+        horizontal=True, key=f"shared_building_bulk_mode_{page}")
+    bulk_mode = ("add" if bulk_mode_label == "Add to existing assignments"
+                 else "replace")
+    resulting_names = (parse_building_names("\n".join([*buildings, *bulk_names]))
+                       if bulk_mode == "add" else bulk_names)
+    resulting_count = len(resulting_names)
+    st.caption(f"After saving: **{resulting_count}** assigned building(s) · "
+               f"multiplier: **×{max(1, resulting_count)}**")
+    if st.button("Save Assignments", key=f"shared_building_bulk_save_{page}",
+                  disabled=not bulk_names, type="primary"):
+        updated = apply_bulk_building_names(
+            configuration, page, bulk_names, bulk_mode)
+        save_configuration(assigned_buildings(updated, page))
+        st.session_state.shared_buildings_notice = (
+            f"Saved {resulting_count} building assignment(s) for this floor plan.")
+        st.rerun()
+
     st.markdown("**Buildings sharing this floor plan**")
     drafts_by_page = st.session_state.setdefault("shared_building_drafts", {})
     page_drafts = drafts_by_page.setdefault(str(page), [])
@@ -970,21 +1221,32 @@ if st.session_state.get("file_hash") != file_hash:
                             add_page=None, review_page_tags=None, review_page_units=None,
                             review_view_tags={"mode": "context", "focus_request": 0},
                             review_view_units={"mode": "context", "focus_request": 0},
-                            page_preview=None, seen_page_preview_event=None,
+                            selection_preview_page=None, selection_preview_zoom=1.0,
+                            selection_preview_fit="screen",
+                            selected_floor_pages=set(), show_page_images=True,
+                            show_page_counts=False,
                             seen_page_nav_add=None, seen_page_nav_tags=None,
                             seen_page_nav_units=None,
                             match=None, match_summary=None, match_warning=None,
-                            deleted_records=[], pending_delete=None, record_revision=0,
+                            deleted_records=[], markup_undo=[], pending_delete=None, record_revision=0,
+                            selected_record_ids_tags=[], selected_record_ids_units=[],
                             floor_qty_corrections={}, unit_qty_corrections={},
                             shared_buildings={}, shared_building_drafts={},
                             shared_building_next_draft_id=0,
                             shared_building_notice=None,
-                            building_visibility=ALL_BUILDINGS)
+                            building_visibility=ALL_BUILDINGS,
+                            floor_correspondence_pairs={},
+                            floor_correspondence_undo=[])
 
 with st.spinner("Reading the PDF…"):
     page_count, titles, sheets, page_sizes = scan(file_hash, pdf)
     ROT = rotations(file_hash, pdf)
 ALL = list(range(1, page_count + 1))
+st.session_state.setdefault(
+    "selected_floor_pages",
+    {pn for pn in ALL if st.session_state.get(f"floor_{file_hash}_{pn}", False)})
+st.session_state.setdefault("show_page_images", True)
+st.session_state.setdefault("show_page_counts", False)
 
 
 def page_label(pn: int) -> str:
@@ -1000,23 +1262,17 @@ def key_of(pn: int) -> str:
     return f"floor_{file_hash}_{pn}"
 
 
-def handle_page_preview_event(page_count: int) -> None:
-    """Apply viewer events before the script reruns so preview state stays in sync."""
-    event = st.session_state.get("page_selection_preview")
-    if not isinstance(event, dict):
-        return
-    event_id = event.get("event_id")
-    if not event_id or event_id == st.session_state.get("seen_page_preview_event"):
-        return
-    st.session_state.seen_page_preview_event = event_id
-    if event.get("type") == "preview_close":
-        st.session_state.page_preview = None
-    elif event.get("type") == "page_nav":
-        try:
-            target = int(event.get("page"))
-        except (TypeError, ValueError):
-            return
-        st.session_state.page_preview = max(1, min(page_count, target))
+def save_page_selection(pn: int) -> None:
+    selected = set(st.session_state.get("selected_floor_pages", set()))
+    if st.session_state.get(key_of(pn), False):
+        selected.add(pn)
+    else:
+        selected.discard(pn)
+    st.session_state.selected_floor_pages = selected
+
+
+def save_page_selection_toggle(state_key: str, widget_key: str) -> None:
+    st.session_state[state_key] = bool(st.session_state.get(widget_key))
 
 
 # ----------------------------------------------------------------- 1. pick the pages
@@ -1025,49 +1281,125 @@ def handle_page_preview_event(page_count: int) -> None:
 st.subheader("1. Floor-plan pages")
 
 if st.session_state.get("pick_pages", True):
-    preview_page = st.session_state.get("page_preview")
+    preview_page = st.session_state.get("selection_preview_page")
     if preview_page:
-        st.checkbox(f"Select page {preview_page}", key=key_of(preview_page))
+        if key_of(preview_page) not in st.session_state:
+            st.session_state[key_of(preview_page)] = preview_page in st.session_state.selected_floor_pages
+        st.checkbox(f"Select page {preview_page}", key=key_of(preview_page),
+                    on_change=save_page_selection, args=(preview_page,))
+        st.markdown("### PDF Preview")
         preview_image, preview_width, preview_height = selection_preview_image(
             file_hash, pdf, preview_page)
-        page_viewer(
-            image=preview_image, width=preview_width, height=preview_height,
-            page_number=preview_page, page_count=page_count,
-            preview=True, viewer_id=f"page-preview-{file_hash}",
-            key="page_selection_preview", default=None,
-            on_change=lambda: handle_page_preview_event(page_count))
+        toolbar = st.columns([2.2, 1.2, 0.85, 1.0, 0.85, 1.2, 1.2, 0.9])
+        toolbar[0].markdown(f"**Page {preview_page} of {page_count}**")
+        next_page = toolbar[1].button(
+            "Next Page", key="selection_preview_next",
+            disabled=preview_page >= page_count, use_container_width=True)
+        zoom_out = toolbar[2].button("−", key="selection_preview_zoom_out",
+                                     help="Zoom out", use_container_width=True)
+        toolbar[3].markdown(
+            f"<div style='text-align:center;padding-top:.4rem'>"
+            f"{round(st.session_state.selection_preview_zoom * 100)}%</div>",
+            unsafe_allow_html=True)
+        zoom_in = toolbar[4].button("+", key="selection_preview_zoom_in",
+                                    help="Zoom in", use_container_width=True)
+        fit_screen = toolbar[5].button(
+            "Fit to Screen", key="selection_preview_fit_screen",
+            use_container_width=True)
+        fit_width = toolbar[6].button(
+            "Fit to Width", key="selection_preview_fit_width",
+            use_container_width=True)
+        close_preview = toolbar[7].button(
+            "Close", key="selection_preview_close", use_container_width=True)
+
+        if close_preview:
+            st.session_state.selection_preview_page = None
+            st.session_state.selection_preview_zoom = 1.0
+            st.session_state.selection_preview_fit = "screen"
+            st.rerun()
+        if next_page:
+            st.session_state.selection_preview_page = min(page_count, preview_page + 1)
+            st.session_state.selection_preview_zoom = 1.0
+            st.session_state.selection_preview_fit = "screen"
+            st.rerun()
+        if zoom_out:
+            st.session_state.selection_preview_zoom = max(
+                0.4, round(st.session_state.selection_preview_zoom / 1.2, 3))
+            st.session_state.selection_preview_fit = "zoom"
+            st.rerun()
+        if zoom_in:
+            st.session_state.selection_preview_zoom = min(
+                3.0, round(st.session_state.selection_preview_zoom * 1.2, 3))
+            st.session_state.selection_preview_fit = "zoom"
+            st.rerun()
+        if fit_screen:
+            st.session_state.selection_preview_zoom = 1.0
+            st.session_state.selection_preview_fit = "screen"
+            st.rerun()
+        if fit_width:
+            st.session_state.selection_preview_zoom = 1.0
+            st.session_state.selection_preview_fit = "width"
+            st.rerun()
+
+        aspect = preview_width / max(1, preview_height)
+        screen_width = max(360, min(1200, int(700 * aspect)))
+        if st.session_state.selection_preview_fit == "width":
+            st.image(preview_image, use_container_width=True)
+        elif st.session_state.selection_preview_fit == "screen":
+            st.image(preview_image, width=min(preview_width, screen_width))
+        else:
+            st.image(preview_image, width=min(
+                preview_width, max(320, int(screen_width * st.session_state.selection_preview_zoom))))
         st.stop()
 
     select_col, clear_col, thumb_col, count_col = st.columns([1, 1, 1.2, 1.8])
     select_all = select_col.button("Select all", use_container_width=True)
     clear_all = clear_col.button("Clear selection", use_container_width=True)
-    show_thumbs = thumb_col.toggle("Show page images", value=True)
+    show_thumbs = thumb_col.toggle(
+        "Show page images", value=st.session_state.show_page_images,
+        key="show_page_images_widget", on_change=save_page_selection_toggle,
+        args=("show_page_images", "show_page_images_widget"))
+    selected_floor_pages = set(st.session_state.selected_floor_pages)
     for pn in ALL:
         if select_all:
             st.session_state[key_of(pn)] = True
+            selected_floor_pages.add(pn)
         elif clear_all:
             st.session_state[key_of(pn)] = False
-    chosen = [pn for pn in ALL if st.session_state.get(key_of(pn))]
+            selected_floor_pages.discard(pn)
+    if select_all or clear_all:
+        st.session_state.selected_floor_pages = selected_floor_pages
+    chosen = [pn for pn in ALL if pn in selected_floor_pages]
     count_col.caption(f"**{len(chosen)} of {page_count} pages selected**")
 
-    show_counts = st.toggle("Show how many tags each page holds (slower)", value=False)
+    show_counts = st.toggle(
+        "Show how many tags each page holds (slower)",
+        value=st.session_state.show_page_counts, key="show_page_counts_widget",
+        on_change=save_page_selection_toggle,
+        args=("show_page_counts", "show_page_counts_widget"))
     columns_per_row = THUMB_COLUMNS if show_thumbs else 2
     with st.spinner("Rendering pages…"):
         for start in range(0, len(ALL), columns_per_row):
             for column, pn in zip(st.columns(columns_per_row), ALL[start:start + columns_per_row]):
                 with column:
                     note = f" · {tag_counts(file_hash, pdf, pn)} tags" if show_counts else ""
+                    if key_of(pn) not in st.session_state:
+                        st.session_state[key_of(pn)] = pn in st.session_state.selected_floor_pages
                     if show_thumbs:
                         st.image(thumbnail(file_hash, pdf, pn), use_container_width=True)
                         st.checkbox(f"**{pn}** · {sheets.get(pn, {}).get('sheet') or '—'}{note}",
-                                    key=key_of(pn), help=page_label(pn))
+                                    key=key_of(pn), help=page_label(pn),
+                                    on_change=save_page_selection, args=(pn,))
                         if st.button("Preview Page", key=f"open_page_preview_{pn}",
                                      help=f"Preview page {pn}", use_container_width=True):
-                            st.session_state.page_preview = pn
+                            st.session_state.selection_preview_page = pn
+                            st.session_state.selection_preview_zoom = 1.0
+                            st.session_state.selection_preview_fit = "screen"
                             st.rerun()
                     else:
-                        st.checkbox(page_label(pn) + note, key=key_of(pn))
-    chosen = [pn for pn in ALL if st.session_state.get(key_of(pn))]
+                        st.checkbox(page_label(pn) + note, key=key_of(pn),
+                                    on_change=save_page_selection, args=(pn,))
+    chosen = [pn for pn in ALL if pn in st.session_state.selected_floor_pages]
 
     if chosen and st.button(f"Count units on {len(chosen)} page(s)", type="primary"):
         found: list[dict] = []
@@ -1098,11 +1430,26 @@ st.caption(" · ".join(f"page {pn}: {sum(1 for t in tags if t['page'] == pn)}"
                       for pn in sorted({t["page"] for t in tags})))
 
 deleted_records = st.session_state.get("deleted_records") or []
-if deleted_records:
-    latest_deleted = deleted_records[-1]["tag"]
-    if st.button(f"Undo latest delete: {label_of(latest_deleted)} · page {latest_deleted.get('page', '—')}",
+markup_undo = st.session_state.get("markup_undo") or []
+if deleted_records or markup_undo:
+    latest_action = markup_undo[-1] if markup_undo else None
+    if latest_action and latest_action.get("type") == "move":
+        undo_label = "Undo tag movement"
+    elif deleted_records:
+        latest_entry = deleted_records[-1]
+        latest_deleted = latest_entry["tag"]
+        batch_id = str(latest_entry.get("batch_id") or "")
+        batch_count = (sum(1 for entry in reversed(deleted_records)
+                           if entry.get("batch_id") == batch_id)
+                       if batch_id else 0)
+        undo_label = (f"Undo bulk delete ({batch_count} records)" if batch_count
+                      else f"Undo latest delete: {label_of(latest_deleted)} · page "
+                           f"{latest_deleted.get('page', '—')}")
+    else:
+        undo_label = "Undo latest action"
+    if st.button(undo_label,
                  key="undo_latest_record_delete"):
-        undo_latest_record_delete()
+        undo_latest_markup_action()
         st.rerun()
 pending_delete = st.session_state.get("pending_delete")
 if pending_delete:
@@ -1133,6 +1480,8 @@ st.caption("Enter keeps the tag and moves on. The cross deletes a wrong one. Cor
 @st.fragment
 def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Tag") -> None:
     tags = reindex(store)
+    selection_key = f"selected_record_ids_{store}"
+    st.session_state.setdefault(selection_key, [])
     if not tags:
         st.warning(f"No {word.lower()}s left.")
         return
@@ -1149,6 +1498,11 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
     if review_page not in ALL:
         review_page = int(tag["page"])
         st.session_state[review_page_key] = review_page
+    selection_page_key = f"selection_page_{store}"
+    previous_selection_page = st.session_state.setdefault(selection_page_key, review_page)
+    if int(previous_selection_page) != int(review_page):
+        st.session_state[selection_key] = []
+        st.session_state[selection_page_key] = review_page
     viewer_annotation_records = build_annotation_records(
         tags, st.session_state.get("shared_buildings", {}) if store == "tags" else {})
     # Marker overlays and drag events use the rendered page coordinate space.
@@ -1170,6 +1524,8 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
     # the add viewer still uses full_page unchanged.
     with st.spinner("Rendering drawing page…"):
         image_url, raster_w, raster_h = _review_page(file_hash, pdf, review_page)
+    text_obstacles = (review_text_obstacles(file_hash, pdf, review_page, raster_w, raster_h)
+                      if store == "tags" else [])
     _prefetch_review_neighbors(file_hash, pdf, review_page, page_count)
     page_tags = [to_view(ROT, displayed_tag(item)) for item in tags
                  if item["page"] == review_page]
@@ -1229,6 +1585,7 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
                     st.session_state[store] = list(st.session_state.get(store) or []) + [new_item]
                     st.session_state[cursor_key] = len(tags)
                     st.session_state[review_page_key] = target_page
+                    st.session_state[selection_key] = []
                     st.session_state[f"selected_markup_{store}"] = str(new_item["tag_id"])
                     st.session_state[add_mode_key] = False
                     st.session_state[add_pending_key] = None
@@ -1267,6 +1624,7 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
                                    key=f"review_page_{store}_{page_no}",
                                    use_container_width=True):
                     st.session_state[review_page_key] = page_no
+                    st.session_state[selection_key] = []
                     view_state["page_navigation"] = True
                     view_state["focus_request"] += 1
                     st.rerun(scope="fragment")
@@ -1290,12 +1648,14 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
             view_state["focus_request"] += 1
             view_state["page_navigation"] = False
             st.session_state[review_page_key] = int(tag["page"])
+            st.session_state[selection_key] = []
             st.rerun(scope="fragment")
         if context_col.button("Fit to Context", key=f"fit_context_{store}", use_container_width=True):
             view_state["mode"] = "context"
             view_state["focus_request"] += 1
             view_state["page_navigation"] = False
             st.session_state[review_page_key] = int(tag["page"])
+            st.session_state[selection_key] = []
             st.rerun(scope="fragment")
         st.progress((cursor + 1) / len(tags))
         with st.form(f"review_{store}_{cursor}", clear_on_submit=False, border=False):
@@ -1331,23 +1691,39 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
                 viewer_annotation_records, selected_building, review_page)
             marker_rows = []
             for item in visible_records:
+                shown_item = to_view(ROT, displayed_tag(item))
+                anchor_item = to_view(ROT, item)
                 building = str(item.get("building") or "")
+                image_sx, image_sy = raster_w / page_width, raster_h / page_height
                 marker_rows.append({
                     "id": str(item.get("annotation_id") or item["tag_id"]),
+                    "record_id": str(item.get("original_tag_id") or item["tag_id"]),
                     "original_tag_id": str(item.get("original_tag_id") or item["tag_id"]),
                     "building": building,
                     "generated": bool(item.get("generated")),
-                    "x": (float(item["x"]) + float(item["w"]) / 2)
+                    "x": (float(shown_item["x"]) + float(shown_item["w"]) / 2)
                          * raster_w / page_width
                          + float(item.get("display_offset_x") or 0) * raster_w / page_width,
-                    "source_x": (float(item["x"]) + float(item["w"]) / 2)
-                                * raster_w / page_width,
-                    "y": (float(item["y"]) + float(item["h"]) / 2)
+                    "source_x": (float(anchor_item["x"]) + float(anchor_item["w"]) / 2)
+                                * image_sx,
+                    "y": (float(shown_item["y"]) + float(shown_item["h"]) / 2)
                          * raster_h / page_height,
+                    "anchor_x": (float(anchor_item["x"]) + float(anchor_item["w"]) / 2)
+                                * image_sx,
+                    "anchor_y": (float(anchor_item["y"]) + float(anchor_item["h"]) / 2)
+                                * image_sy,
+                    "anchor_bounds": [float(anchor_item["x"]) * image_sx,
+                                      float(anchor_item["y"]) * image_sy,
+                                      (float(anchor_item["x"]) + float(anchor_item["w"])) * image_sx,
+                                      (float(anchor_item["y"]) + float(anchor_item["h"])) * image_sy],
+                    "position_manual": (item.get("adjusted_x") is not None
+                                        and item.get("adjusted_y") is not None),
                     "name": label_of(item),
                     "display_name": (f"{label_of(item)} — {building}" if building
                                      else label_of(item)),
-                    "color": item.get("building_color"),
+                    "color": (item.get("building_color") or
+                              ("#168a65" if item.get("source") == "correspondence_copy"
+                               else None)),
                 })
             selected_view_id = next((str(item.get("annotation_id")) for item in visible_records
                                      if str(item.get("original_tag_id")) == selected_review_id
@@ -1360,8 +1736,13 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
                 image=image_url, width=raster_w, height=raster_h,
                 markers=marker_rows,
                 selected=selected_view_id,
+                selected_ids=st.session_state.get(selection_key, []),
+                selection_enabled=store in {"tags", "units"},
+                selection_label="Tags" if store == "tags" else "Labels",
                 interactive_actions=True,
                 review=True,
+                auto_place_labels=(store == "tags"),
+                text_obstacles=text_obstacles,
                 allow_place=(store in {"tags", "units"} and bool(
                     st.session_state.get("section3_add_tag_mode" if store == "tags"
                                          else "section6_add_unit_mode"))),
@@ -1370,7 +1751,10 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
                        visible_width * raster_w / page_width,
                        visible_height * raster_h / page_height],
                 focus_request=view_state["focus_request"],
-                focus_key=(f"{review_page}:{tag['tag_id']}" if focus_active_tag
+                # Keep ordinary marker selection from changing the focus key. The
+                # viewer can then retain its current zoom and pan while the active
+                # review record advances; explicit Fit actions still bump the request.
+                focus_key=(f"{review_page}:tag" if focus_active_tag
                            else f"{review_page}:page"),
                 page_number=review_page, page_count=page_count,
                 navigation_id=f"review_{store}",
@@ -1400,6 +1784,7 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
                     i for i, item in enumerate(tags)
                     if str(item.get("tag_id")) == str(selected_record["tag_id"]))
                 st.session_state[review_page_key] = int(selected_record["page"])
+                st.session_state[selection_key] = []
                 view_state["page_navigation"] = False
                 view_state["focus_request"] += 1
                 st.rerun(scope="fragment")
@@ -1417,14 +1802,17 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
                 st.session_state[editing_key] = None
                 st.rerun()
             if action_cols[3].button("Undo", key=f"{store}_table_undo",
-                                     disabled=not bool(st.session_state.get("deleted_records")),
+                                     disabled=not bool(st.session_state.get("deleted_records")
+                                                        or st.session_state.get("markup_undo")),
                                      use_container_width=True):
-                undo_latest_record_delete()
+                undo_latest_markup_action()
                 st.session_state[editing_key] = None
                 st.rerun()
             table_result = tag_table(
                 rows=[{"id": str(item["tag_id"]), "name": label_of(item),
-                       "page": int(item["page"])} for item in tags],
+                       "page": int(item["page"]),
+                       "origin": ("Copied" if item.get("source") == "correspondence_copy"
+                                  else "")} for item in tags],
                 selected=selected_table_id, instance=f"review-{store}",
                 editing=st.session_state.get(editing_key),
                 key=f"review_tag_table_{store}", default=None)
@@ -1462,9 +1850,28 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
             st.session_state[seen_key] = event_id
             review_page = max(1, min(page_count, int(drag_event.get("page", review_page))))
             st.session_state[review_page_key] = review_page
+            st.session_state[f"selected_record_ids_{store}"] = []
             view_state["page_navigation"] = True
             view_state["focus_request"] += 1
             st.rerun(scope="fragment")
+    if drag_event and drag_event.get("type") in {"selection_change", "delete_selected"}:
+        event_id = str(drag_event.get("event_id") or "")
+        seen_key = f"seen_{store}_selection_event"
+        if event_id and event_id != st.session_state.get(seen_key):
+            st.session_state[seen_key] = event_id
+            selection_key = f"selected_record_ids_{store}"
+            active_page_records = [item for item in tags
+                                   if int(item.get("page", -1)) == int(review_page)]
+            if drag_event["type"] == "selection_change":
+                st.session_state[selection_key] = existing_record_ids(
+                    active_page_records, drag_event.get("ids") or [])
+                st.rerun(scope="fragment")
+            else:
+                deleted_count = delete_active_records(
+                    store, "unit" if store == "units" else "floor",
+                    st.session_state.get(selection_key, []))
+                if deleted_count:
+                    st.rerun()
     if drag_event and drag_event.get("type") in {"add_click_mode", "add_by_name"} \
             and store in {"tags", "units"}:
         event_id = str(drag_event.get("event_id") or "")
@@ -1502,7 +1909,7 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
             st.session_state[mode_key] = False
             st.rerun(scope="fragment")
     if drag_event and drag_event.get("type") == "undo":
-        if undo_latest_record_delete():
+        if undo_latest_markup_action():
             st.rerun()
     if drag_event and drag_event.get("type") == "auto_detect" and store == "tags":
         found: list[dict] = []
@@ -1513,6 +1920,7 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
             tags=found, cursor=0,
             review_page_tags=found[0]["page"] if found else next(iter(chosen), 1),
             tagged_pdf=None, tagged_pdf_path=None, match=None, match_warning=None)
+        st.session_state[selection_key] = []
         st.rerun()
     if drag_event and drag_event.get("type") == "auto_detect" and store == "units":
         label_pages = st.session_state.get("unit_pages") or []
@@ -1523,9 +1931,11 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
         st.session_state.update(units=found, units_cursor=0, unit_plan_summary_rows=None,
                                 tagged_pdf=None, tagged_pdf_path=None, match=None,
                                 match_warning=None)
+        st.session_state[selection_key] = []
         st.rerun()
     if drag_event and drag_event.get("type") not in {
-            "page_nav", "place", "undo", "auto_detect", "add_click_mode", "add_by_name"}:
+            "page_nav", "place", "undo", "auto_detect", "add_click_mode", "add_by_name",
+            "selection_change", "delete_selected"}:
         event_id = drag_event.get("event_id", drag_event.get("sequence"))
         seen_id = st.session_state.get(f"seen_markup_event_{store}")
         if event_id != seen_id:
@@ -1537,12 +1947,15 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
                                   if str(item.get("tag_id")) == marker_id)
                 st.session_state[f"selected_markup_{store}"] = marker_id
                 if drag_event.get("type") == "select":
+                    selection_key = f"selected_record_ids_{store}"
+                    st.session_state[selection_key] = toggle_selection(
+                        st.session_state.get(selection_key, []), marker_id,
+                        additive=True)
                     st.session_state[cursor_key] = next(
                         index for index, item in enumerate(tags)
                         if str(item.get("tag_id")) == marker_id)
                     st.session_state[review_page_key] = int(moving_tag["page"])
                     view_state["page_navigation"] = False
-                    view_state["focus_request"] += 1
                     st.rerun(scope="fragment")
                 elif drag_event.get("type") == "delete":
                     delete_active_record(store, "units" if store == "units" else "floor",
@@ -1556,9 +1969,7 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
                         ROT, moving_tag["page"],
                         float(drag_event["x"]) * page_width / raster_w,
                         float(drag_event["y"]) * page_height / raster_h)
-                    move_markup(moving_tag, center_x, center_y)
-                    st.session_state.tagged_pdf = None
-                    st.session_state.tagged_pdf_path = None
+                    record_markup_move(store, moving_tag, center_x, center_y)
                 st.rerun(scope="fragment")
             except (KeyError, TypeError, ValueError, StopIteration) as exc:
                 st.warning(f"Could not update this marker position: {exc}")
@@ -1577,6 +1988,7 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
         st.session_state[cursor_key] = min(cursor + 1, len(tags) - 1)
         next_tag = tags[st.session_state[cursor_key]]
         st.session_state[review_page_key] = int(next_tag["page"])
+        st.session_state[selection_key] = []
         view_state["page_navigation"] = False
         if old_name != current_name:
             regenerate_tagged_pdf()
@@ -1591,11 +2003,13 @@ def walkthrough(store: str = "tags", cursor_key: str = "cursor", word: str = "Ta
     if back:
         st.session_state[cursor_key] = cursor - 1
         st.session_state[review_page_key] = int(tags[cursor - 1]["page"])
+        st.session_state[selection_key] = []
         view_state["page_navigation"] = False
         st.rerun(scope="fragment")
     if jump:
         st.session_state[cursor_key] = len(tags) - 1
         st.session_state[review_page_key] = int(tags[-1]["page"])
+        st.session_state[selection_key] = []
         view_state["page_navigation"] = False
         st.rerun(scope="fragment")
 
@@ -1630,6 +2044,8 @@ def viewer() -> None:
                   if store == "tags" else ALL_BUILDINGS)
     visible_records = visible_annotation_records(annotation_records, visibility, pn)
     image_url, raster_w, raster_h = full_page(file_hash, pdf, pn)
+    text_obstacles = (review_text_obstacles(file_hash, pdf, pn, raster_w, raster_h)
+                      if store == "tags" else [])
     selected_add_id = str(st.session_state.get(f"selected_markup_{store}") or "")
     if selected_add_id not in {str(item.get("tag_id")) for item in on_page}:
         selected_add_id = ""
@@ -1667,7 +2083,12 @@ def viewer() -> None:
         add_markers = []
         for item in visible_records:
             view_item = to_view(ROT, item)
+            anchor_record = next((record for record in tags
+                                  if str(record.get("tag_id")) == str(
+                                      item.get("original_tag_id") or item.get("tag_id"))), item)
+            anchor_item = to_view(ROT, anchor_record)
             building = str(item.get("building") or "")
+            image_sx, image_sy = raster_w / width, raster_h / height
             add_markers.append({
                 "id": str(item.get("annotation_id") or item["tag_id"]),
                 "original_tag_id": str(item.get("original_tag_id") or item["tag_id"]),
@@ -1676,14 +2097,26 @@ def viewer() -> None:
                 "x": (float(view_item["x"]) + float(view_item["w"]) / 2)
                      * raster_w / width
                      + float(item.get("display_offset_x") or 0) * raster_w / width,
-                "source_x": (float(view_item["x"]) + float(view_item["w"]) / 2)
-                            * raster_w / width,
+                "source_x": (float(anchor_item["x"]) + float(anchor_item["w"]) / 2)
+                            * image_sx,
                 "y": (float(view_item["y"]) + float(view_item["h"]) / 2)
                      * raster_h / height,
+                "anchor_x": (float(anchor_item["x"]) + float(anchor_item["w"]) / 2)
+                            * image_sx,
+                "anchor_y": (float(anchor_item["y"]) + float(anchor_item["h"]) / 2)
+                            * image_sy,
+                "anchor_bounds": [float(anchor_item["x"]) * image_sx,
+                                  float(anchor_item["y"]) * image_sy,
+                                  (float(anchor_item["x"]) + float(anchor_item["w"])) * image_sx,
+                                  (float(anchor_item["y"]) + float(anchor_item["h"])) * image_sy],
+                "position_manual": (item.get("adjusted_x") is not None
+                                    and item.get("adjusted_y") is not None),
                 "name": label_of(item),
                 "display_name": (f"{label_of(item)} — {building}" if building
                                  else label_of(item)),
-                "color": item.get("building_color"),
+                "color": (item.get("building_color") or
+                          ("#168a65" if item.get("source") == "correspondence_copy"
+                           else None)),
             })
         selected_view_id = next((str(item["id"]) for item in add_markers
                                  if str(item["original_tag_id"]) == selected_add_id
@@ -1698,6 +2131,8 @@ def viewer() -> None:
             interactive_actions=True,
             page_number=pn, page_count=page_count, navigation_id="add",
             viewer_id="section4-add",
+            auto_place_labels=(store == "tags"),
+            text_obstacles=text_obstacles,
             key="page_viewer_add", default=None)
         render_viewer_table_splitter("section4-add")
     if result and result.get("type") == "page_nav":
@@ -1720,9 +2155,7 @@ def viewer() -> None:
                 center_x, center_y = from_view(
                     ROT, marker["page"], float(result["x"]) * width / raster_w,
                     float(result["y"]) * height / raster_h)
-                move_markup(marker, center_x, center_y)
-                st.session_state.tagged_pdf = None
-                st.session_state.tagged_pdf_path = None
+                record_markup_move(store, marker, center_x, center_y)
                 st.rerun(scope="fragment")
             if marker and result.get("type") == "delete":
                 delete_active_record(store, "units" if store == "units" else "floor", marker_id)
@@ -1767,14 +2200,280 @@ def viewer() -> None:
         st.markdown("**Tag Table**")
         table_result = tag_table(
             rows=[{"id": str(item["tag_id"]), "name": label_of(item),
-                   "page": int(item["page"])} for item in on_page],
+                   "page": int(item["page"]),
+                   "origin": ("Copied" if item.get("source") == "correspondence_copy"
+                              else "")} for item in on_page],
             selected=selected_add_id,
             instance=f"add-{store}", key=f"add_tag_table_{store}", default=None)
     handle_tag_table_event(store, table_result)
 
 viewer()
 
-# ----------------------------------------------------------------- 4. unit labels
+# ----------------------------------------------------------------- 4. optional floor correspondence
+with st.expander("Similar Floor Matching & Tag Copy", expanded=False):
+    st.caption("Optional, assisted workflow. Apartment outlines are selected manually; the app "
+               "does not infer apartment boundaries. Drawing alignment requires three or more "
+               "matching source/target anchors. Geometry suggestions are review aids, never proof "
+               "of apartment identity.")
+    correspondence_tags = reindex("tags")
+    source_pages = sorted({int(item["page"]) for item in correspondence_tags
+                           if int(item.get("page", 0)) in chosen})
+    if len(chosen) < 2 or not source_pages:
+        st.info("Select at least two Floor Plan pages and complete Floor Plan detection or "
+                "manual tagging on a source page to begin.")
+    else:
+        source_page = st.selectbox("Source floor page", source_pages,
+                                   format_func=page_label, key="correspondence_source_page")
+        target_candidates = [page for page in chosen if page != source_page]
+        empty_targets = [page for page in target_candidates
+                         if not any(int(item.get("page", 0)) == page
+                                    for item in correspondence_tags)]
+        default_target = empty_targets or target_candidates
+        current_target = st.session_state.get("correspondence_target_page")
+        if current_target not in target_candidates:
+            st.session_state.correspondence_target_page = default_target[0]
+        target_page = st.selectbox("Target floor page", target_candidates,
+                                   format_func=page_label,
+                                   key="correspondence_target_page")
+        target_tag_count = sum(int(item.get("page", 0)) == target_page
+                               for item in correspondence_tags)
+        if target_tag_count:
+            st.warning(f"The selected target page already has {target_tag_count} Floor Plan "
+                       "record(s). Review for duplicates before applying copied tags.")
+
+        pair_key = f"{file_hash}:{source_page}:{target_page}"
+        all_pairs = st.session_state.setdefault("floor_correspondence_pairs", {})
+        pair = all_pairs.setdefault(pair_key, {
+            "source_regions": [], "target_regions": [], "anchors": [],
+            "pending_anchor": None, "mappings": [], "applied_tag_ids": [],
+            "seen_event_id": None,
+        })
+        source_page_tags = [item for item in correspondence_tags
+                            if int(item.get("page", 0)) == source_page]
+        tag_by_id = {str(item.get("tag_id")): item for item in source_page_tags}
+        tag_ids = list(tag_by_id)
+        available_source_ids = tag_ids
+        source_tag_id = st.selectbox(
+            "Source tag for the next outlined apartment", available_source_ids,
+            format_func=lambda item_id: (
+                f"{label_of(tag_by_id[item_id])} · record {item_id[:8]}"
+                if item_id in tag_by_id else item_id),
+            key=f"correspondence_source_tag_{pair_key}") if available_source_ids else None
+
+        mode_labels = {
+            "Review": "review", "Outline source apartment": "source-region",
+            "Outline target apartment": "target-region",
+            "Add source alignment anchor": "anchor-source",
+            "Add matching target anchor": "anchor-target",
+        }
+        chosen_mode = st.radio("Drawing tool", list(mode_labels), horizontal=True,
+                               key=f"correspondence_tool_{pair_key}")
+        st.caption("For alignment, add a source anchor then click the same drawing feature on the "
+                   "target. Use at least three well-spaced points. For regions, click around one "
+                   "apartment outline and press Enter or Finish region.")
+        source_title = f"Source · {page_label(source_page)}"
+        target_title = f"Target · {page_label(target_page)}"
+        source_image, source_w, source_h = full_page(file_hash, pdf, source_page)
+        target_image, target_w, target_h = full_page(file_hash, pdf, target_page)
+        event = floor_correspondence_view(
+            source_image=source_image, target_image=target_image,
+            source_title=source_title, target_title=target_title,
+            source_regions=pair["source_regions"], target_regions=pair["target_regions"],
+            anchors=pair["anchors"], mode=mode_labels[chosen_mode],
+            source_tag_id=source_tag_id,
+            transform=pair.get("transform"),
+            key=f"floor_correspondence_view_{pair_key}", default=None)
+        event_id = str((event or {}).get("event_id") or "")
+        if event and event_id and event_id != pair.get("seen_event_id"):
+            pair["seen_event_id"] = event_id
+            event_type = event.get("type")
+            if event_type == "region":
+                side = event.get("side")
+                region = {"region_id": uuid.uuid4().hex,
+                          "polygon": [[float(x), float(y)] for x, y in event.get("polygon", [])]}
+                if len(region["polygon"]) >= 3:
+                    if side == "source" and source_tag_id:
+                        if any(str(item.get("source_tag_id")) == str(source_tag_id)
+                               for item in pair["source_regions"]):
+                            st.warning("That source tag already has an outlined region.")
+                        else:
+                            region["source_tag_id"] = str(source_tag_id)
+                            pair["source_regions"].append(region)
+                    elif side == "target":
+                        pair["target_regions"].append(region)
+                    pair["mappings"] = []
+            elif event_type == "anchor_source":
+                pair["pending_anchor"] = [float(v) for v in event.get("point", [])]
+            elif event_type == "anchor_target":
+                if pair.get("pending_anchor") and len(event.get("point", [])) == 2:
+                    pair["anchors"].append({"source": pair.pop("pending_anchor"),
+                                             "target": [float(v) for v in event["point"]]})
+                    pair.pop("pending_anchor", None)
+                    pair.pop("transform", None)
+                    pair["mappings"] = []
+                else:
+                    st.warning("Add a source anchor before its matching target anchor.")
+            st.rerun()
+
+        source_region_controls, target_region_controls, anchor_controls = st.columns(3)
+        if source_region_controls.button(
+                "Remove last source region", key=f"correspondence_pop_source_{pair_key}",
+                disabled=not pair["source_regions"]):
+            pair["source_regions"].pop()
+            pair["mappings"] = []
+            st.rerun()
+        if target_region_controls.button(
+                "Remove last target region", key=f"correspondence_pop_target_{pair_key}",
+                disabled=not pair["target_regions"]):
+            pair["target_regions"].pop()
+            pair["mappings"] = []
+            st.rerun()
+        if anchor_controls.button(
+                "Remove last anchor pair", key=f"correspondence_pop_anchor_{pair_key}",
+                disabled=not pair["anchors"]):
+            pair["anchors"].pop()
+            pair.pop("transform", None)
+            pair["mappings"] = []
+            st.rerun()
+
+        if len(pair["anchors"]) >= 3:
+            try:
+                pair["transform"] = affine_from_anchors(pair["anchors"])
+                error = registration_error(pair["anchors"], pair["transform"])
+                st.caption(f"Manual affine alignment fitted from {len(pair['anchors'])} anchor "
+                           f"pair(s); mean anchor residual {error:.4f} of the normalized page "
+                           "diagonal. Review the overlay before using suggestions.")
+                if error > 0.025:
+                    st.warning("Alignment anchors disagree. Add or correct anchors before "
+                               "relying on geometry suggestions.")
+            except ValueError as exc:
+                pair.pop("transform", None)
+                st.warning(str(exc))
+        else:
+            st.info(f"Alignment needs at least three non-collinear anchor pairs; currently "
+                    f"{len(pair['anchors'])}.")
+
+        if st.button("Calculate geometry suggestions", key=f"correspondence_calculate_{pair_key}",
+                     disabled=(len(pair["anchors"]) < 3 or not pair["source_regions"]
+                               or not pair["target_regions"])):
+            pair["mappings"] = propose_matches(
+                pair["source_regions"], pair["target_regions"], pair["transform"])
+            st.rerun()
+
+        if pair["source_regions"]:
+            st.markdown("**Source apartment regions**")
+            for number, region in enumerate(pair["source_regions"], 1):
+                source_record = tag_by_id.get(str(region.get("source_tag_id")), {})
+                st.caption(f"S{number} · {label_of(source_record) if source_record else 'Source tag unavailable'} "
+                           f"· region {region['region_id'][:8]}")
+        if pair["target_regions"]:
+            st.markdown("**Target apartment regions**")
+            st.caption(" · ".join(f"T{i} {region['region_id'][:8]}"
+                                 for i, region in enumerate(pair["target_regions"], 1)))
+
+        if pair["mappings"]:
+            st.markdown("**Review proposed correspondences**")
+            source_region_by_id = {str(item["region_id"]): item
+                                   for item in pair["source_regions"]}
+            target_region_by_id = {str(item["region_id"]): item
+                                   for item in pair["target_regions"]}
+            for mapping in pair["mappings"]:
+                source_region = source_region_by_id.get(mapping["source_region_id"], {})
+                source_record = tag_by_id.get(str(source_region.get("source_tag_id")), {})
+                title_col, target_col, approve_col, correct_col, reject_col = st.columns([1.4, 1.8, 0.8, 0.8, 0.8])
+                title_col.markdown(f"**{label_of(source_record) or 'Source'}** · "
+                                   f"{mapping['status'].replace('_', ' ').title()}")
+                title_col.caption(f"Geometry similarity {mapping['score']:.2f} (heuristic)")
+                options = [""] + list(target_region_by_id)
+                selected_target = target_col.selectbox(
+                    "Target region", options,
+                    index=(options.index(mapping.get("target_region_id"))
+                           if mapping.get("target_region_id") in options else 0),
+                    format_func=lambda item_id: ("Select target" if not item_id else
+                        f"T{list(target_region_by_id).index(item_id) + 1} · {item_id[:8]}"),
+                    key=f"correspondence_target_choice_{pair_key}_{mapping['source_region_id']}")
+                evidence = "; ".join(mapping.get("evidence") or [])
+                title_col.caption(evidence)
+                if approve_col.button("Approve", key=f"correspondence_approve_{pair_key}_{mapping['source_region_id']}",
+                                      disabled=not selected_target):
+                    mapping.update(target_region_id=selected_target, status="approved")
+                    st.rerun()
+                if correct_col.button("Correct", key=f"correspondence_correct_{pair_key}_{mapping['source_region_id']}",
+                                      disabled=not selected_target):
+                    mapping.update(target_region_id=selected_target,
+                                   status="manually_corrected")
+                    st.rerun()
+                if reject_col.button("Reject", key=f"correspondence_reject_{pair_key}_{mapping['source_region_id']}"):
+                    mapping["status"] = "rejected"
+                    st.rerun()
+
+            approved = [item for item in pair["mappings"]
+                        if item.get("status") in {"approved", "manually_corrected"}
+                        and item.get("target_region_id")]
+            approved_targets = [item["target_region_id"] for item in approved]
+            duplicate_target_approval = len(approved_targets) != len(set(approved_targets))
+            if duplicate_target_approval:
+                st.error("Two source regions are approved for the same target region. Correct "
+                         "the mappings so each physical target occurrence is used once.")
+            if st.button(f"Apply {len(approved)} approved tag(s)", type="primary",
+                         key=f"correspondence_apply_{pair_key}",
+                         disabled=not approved or duplicate_target_approval):
+                additions = []
+                for mapping in approved:
+                    source_region = source_region_by_id[mapping["source_region_id"]]
+                    source_record = tag_by_id[str(source_region["source_tag_id"])]
+                    target_region = target_region_by_id[mapping["target_region_id"]]
+                    already_copied = any(
+                        int(item.get("page", 0)) == target_page
+                        and str(item.get("correspondence_region_id", ""))
+                        == str(target_region["region_id"])
+                        for item in correspondence_tags)
+                    if already_copied:
+                        continue
+                    copied = make_copied_tag(
+                        source_record, target_region, target_page=target_page,
+                        page_size=page_sizes[target_page],
+                        correspondence_id=uuid.uuid4().hex, box_size=TAG_BOX)
+                    # Region polygons follow the upright rendered page. Stored Floor Plan
+                    # records use PDF page coordinates, which differ on rotated sheets.
+                    view_center_x = copied["x"] + copied["w"] / 2
+                    view_center_y = copied["y"] + copied["h"] / 2
+                    pdf_center_x, pdf_center_y = from_view(
+                        ROT, target_page, view_center_x, view_center_y)
+                    copied.update(x=pdf_center_x - TAG_BOX / 2,
+                                  y=pdf_center_y - TAG_BOX / 2)
+                    additions.append(copied)
+                if additions:
+                    st.session_state.tags = [*correspondence_tags, *additions]
+                    pair["applied_tag_ids"].extend(item["tag_id"] for item in additions)
+                    st.session_state.setdefault("floor_correspondence_undo", []).append(
+                        {"pair_key": pair_key, "tag_ids": [item["tag_id"] for item in additions]})
+                    st.session_state.tagged_pdf = None
+                    st.session_state.tagged_pdf_path = None
+                    st.session_state.record_revision = int(st.session_state.get("record_revision", 0)) + 1
+                    st.success(f"Added {len(additions)} separate target record(s) with source "
+                               "tag and correspondence provenance.")
+                    st.rerun()
+                else:
+                    st.warning("No new records were applied. Those target regions already have "
+                               "correspondence copies.")
+
+        undo_stack = st.session_state.setdefault("floor_correspondence_undo", [])
+        if undo_stack:
+            if st.button("Undo latest tag copy", key="undo_floor_correspondence"):
+                batch = undo_stack.pop()
+                ids = {str(item) for item in batch.get("tag_ids", [])}
+                st.session_state.tags = [item for item in reindex("tags")
+                                        if str(item.get("tag_id")) not in ids]
+                st.session_state.deleted_records = [
+                    item for item in st.session_state.get("deleted_records", [])
+                    if str((item.get("tag") or {}).get("tag_id")) not in ids]
+                st.session_state.tagged_pdf = None
+                st.session_state.tagged_pdf_path = None
+                st.session_state.record_revision = int(st.session_state.get("record_revision", 0)) + 1
+                st.rerun()
+
+# ----------------------------------------------------------------- 5. unit labels
 st.subheader("5. Unit labels on the unit-plan sheets")
 st.caption("The name under each enlarged unit plan — “UNIT MI0.1”, “UNIT MI0.2” — found by the "
            "scale line printed beneath it. These get the same markup and their own Units tab.")

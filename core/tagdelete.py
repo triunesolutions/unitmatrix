@@ -20,7 +20,8 @@ def archive_record_delete(records: list[dict[str, Any]], record_id: str,
                           deleted: list[dict[str, Any]],
                           corrections: dict[str, int], *, category: str,
                           correction_key: str | None = None, decrement: int = 1,
-                          matching_state: dict[str, Any] | None = None
+                          matching_state: dict[str, Any] | None = None,
+                          batch_id: str | None = None
                           ) -> tuple[list[dict[str, Any]], list[dict[str, Any]],
                                      dict[str, int], dict[str, Any] | None]:
     """Archive one active record together with correction and assignment state."""
@@ -45,7 +46,29 @@ def archive_record_delete(records: list[dict[str, Any]], record_id: str,
         "prior_correction": prior_correction,
         "matching_state": deepcopy(matching_state),
     }
+    if batch_id is not None:
+        archive_entry["batch_id"] = batch_id
     return updated_records, [*deleted, archive_entry], updated_corrections, matching_state
+
+
+def archive_record_batch(records: list[dict[str, Any]], record_ids: list[str],
+                         deleted: list[dict[str, Any]], corrections: dict[str, int], *,
+                         category: str, correction_keys: dict[str, str], batch_id: str,
+                         matching_state: dict[str, Any] | None = None
+                         ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, int]]:
+    """Archive selected records from one workflow as one reversible deletion batch."""
+    active, archive, updated_corrections = list(records), list(deleted), dict(corrections)
+    seen: set[str] = set()
+    for record_id in record_ids:
+        record_id = str(record_id)
+        if record_id in seen:
+            continue
+        seen.add(record_id)
+        active, archive, updated_corrections, _ = archive_record_delete(
+            active, record_id, archive, updated_corrections, category=category,
+            correction_key=correction_keys.get(record_id), matching_state=matching_state,
+            batch_id=batch_id)
+    return active, archive, updated_corrections
 
 
 def undo_floor_tag_delete(tags: list[dict[str, Any]],

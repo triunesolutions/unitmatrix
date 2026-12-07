@@ -128,19 +128,22 @@ class ReviewCropTests(unittest.TestCase):
         self.assertIn("tag_table(", walkthrough)
         self.assertIn("handle_tag_table_event(store, table_result, cursor_key=cursor_key)", walkthrough)
         self.assertIn("interactive_actions=True", walkthrough)
-        self.assertIn("focus_key=(f\"{review_page}:{tag['tag_id']}\"", walkthrough)
+        self.assertIn('focus_key=(f"{review_page}:tag"', walkthrough)
         self.assertIn("page_number=review_page, page_count=page_count", walkthrough)
         self.assertIn('drag_event.get("type") == "page_nav"', walkthrough)
         self.assertIn('st.session_state[cursor_key] = min(cursor + 1', walkthrough)
-        self.assertIn("move_markup(moving_tag, center_x, center_y)", walkthrough)
+        self.assertIn("record_markup_move(store, moving_tag, center_x, center_y)", walkthrough)
         self.assertIn('float(drag_event["x"]) * page_width / raster_w', walkthrough)
         self.assertIn("displayed_tag(tag)", walkthrough)
+        self.assertIn("shown_item = to_view(ROT, displayed_tag(item))", walkthrough)
+        self.assertIn('float(shown_item["x"])', walkthrough)
+        self.assertIn('float(shown_item["y"])', walkthrough)
         self.assertIn("with st.container(border=True):", walkthrough)
         component = Path(__file__).resolve().parents[1].joinpath(
             "components", "page_viewer", "index.html").read_text(encoding="utf-8")
         for behavior in ("Fit to Page", "zoomAt", "focusRegion", "pointerdown",
                          "pointermove", "navPoint", "navdrag", "getScreenCTM().inverse()",
-                         "type:d.moved?'move':'select'", "Page number",
+                         "type:'move'", "type:'select'", "Page number",
                          "Prev</button>", "Next</button>", "navigateTo((Number(args.page_number)||1)+dir)",
                          "pageNumber.max=a.page_count", "ArrowLeft", "ArrowRight",
                          "keyboardTargetIsInput", "prev').disabled", "next').disabled"):
@@ -179,6 +182,46 @@ class ReviewCropTests(unittest.TestCase):
         self.assertIn("keyboardTargetIsInput(e.target)", component)
         self.assertIn("e.key==='ArrowLeft'", component)
         self.assertIn("e.key==='ArrowRight'", component)
+
+    def test_page_selection_keeps_existing_controls_and_uses_compact_cached_media(self):
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "app.py").read_text(encoding="utf-8")
+        start = source.index("# ----------------------------------------------------------------- 1. pick the pages")
+        end = source.index("chosen = st.session_state.pages", start)
+        selection = source[start:end]
+        for control in (
+                'button("Select all"', 'button("Clear selection"',
+                '"Show page images", value=st.session_state.show_page_images',
+                '"Show how many tags each page holds (slower)"',
+                'key=key_of(pn)', 'button("Preview Page"',
+                'st.session_state[key_of(pn)] = True',
+                'st.session_state[key_of(pn)] = False'):
+            self.assertIn(control, selection)
+        self.assertIn('return pix.tobytes("jpeg", jpg_quality=88)', source)
+        self.assertIn('selected_floor_pages=set()', source)
+        self.assertIn('selection_preview_page=None', source)
+        self.assertIn('on_change=save_page_selection, args=(pn,)', source)
+        self.assertIn('show_page_images=True', source)
+        self.assertIn('show_page_counts=False', source)
+        self.assertIn('tag_counts(file_hash, pdf, pn)', selection)
+        self.assertIn('def tag_counts(file_hash: str, _pdf: bytes, pn: int)', source)
+        self.assertIn('st.image(thumbnail(file_hash, pdf, pn)', selection)
+        self.assertIn('selection_preview_page = min(page_count, preview_page + 1)', selection)
+        self.assertNotIn('Previous Page', selection)
+        for label in ('"Next Page"', '"Fit to Screen"', '"Fit to Width"', '"Close"'):
+            self.assertIn(label, selection)
+        self.assertIn('st.image(preview_image, use_container_width=True)', selection)
+        self.assertNotIn('page_selection_preview', source)
+        self.assertNotIn('handle_page_preview_event', source)
+
+        viewer = (root / 'components' / 'page_viewer' / 'index.html').read_text(
+            encoding='utf-8')
+        self.assertNotIn('preview_close', viewer)
+        self.assertNotIn('close-preview', viewer)
+        self.assertNotIn('a.preview', viewer)
+        self.assertIn("document.getElementById('next').onclick=()=>navigateTo((Number(args.page_number)||1)+1)", viewer)
 
 
 if __name__ == "__main__":

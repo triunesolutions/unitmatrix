@@ -10,10 +10,13 @@ from core.markups import move_markup
 from core.match import merged_rows, matching_totals, parents
 from core.shared_buildings import (
     ALL_BUILDINGS,
+    apply_bulk_building_names,
     all_building_names,
     build_annotation_records,
     build_shared_summary,
     original_tag_id,
+    parse_building_names,
+    sync_shared_building_page_selection,
     set_page_buildings,
     visible_annotation_records,
 )
@@ -29,6 +32,43 @@ def tag(tag_id="tag-1", page=1, name="1BHK", x=40):
 
 
 class SharedBuildingTests(unittest.TestCase):
+    def test_bulk_building_names_trim_blank_lines_and_deduplicate_case_insensitively(self):
+        self.assertEqual(parse_building_names(
+            " LEVEL 7 \n\nLEVEL 8\nlevel 7\n  LEVEL   9  "),
+            ["LEVEL 7", "LEVEL 8", "LEVEL 9"])
+
+    def test_bulk_assignment_replaces_only_the_selected_page(self):
+        configuration = {"1": ["Old A", "Old B"], "2": ["Keep"]}
+        updated = apply_bulk_building_names(
+            configuration, 1, ["New A", "New B"], "replace")
+        self.assertEqual(updated, {"1": ["New A", "New B"], "2": ["Keep"]})
+        self.assertEqual(configuration, {"1": ["Old A", "Old B"], "2": ["Keep"]})
+
+    def test_bulk_assignment_adds_names_without_duplicates(self):
+        configuration = {"1": ["LEVEL 7", "LEVEL 8"]}
+        updated = apply_bulk_building_names(
+            configuration, 1, ["level 8", "LEVEL 9", "LEVEL 10"], "add")
+        self.assertEqual(updated["1"], ["LEVEL 7", "LEVEL 8", "LEVEL 9", "LEVEL 10"])
+
+    def test_bulk_assignment_rejects_empty_names_and_invalid_modes(self):
+        with self.assertRaises(ValueError):
+            apply_bulk_building_names({"1": ["Existing"]}, 1, ["", "  "], "add")
+        with self.assertRaises(ValueError):
+            apply_bulk_building_names({}, 1, ["Building"], "merge")
+
+    def test_bulk_assigned_building_count_drives_existing_quantity_multiplier(self):
+        records = [tag("c1", name="C1"),
+                   *[tag(f"a1-{index}", name="A1") for index in range(5)],
+                   *[tag(f"a2-{index}", name="A2") for index in range(3)]]
+        configuration = apply_bulk_building_names(
+            {}, 1, [f"LEVEL {level}" for level in range(7, 15)], "replace")
+        rows = {row["Name"]: row for row in build_shared_summary(records, {}, configuration)}
+        self.assertEqual({name: rows[name]["Detected Qty"] for name in ("C1", "A1", "A2")},
+                         {"C1": 1, "A1": 5, "A2": 3})
+        self.assertEqual({name: rows[name]["Calculated Qty"] for name in ("C1", "A1", "A2")},
+                         {"C1": 8, "A1": 40, "A2": 24})
+        self.assertEqual(len(records), 9)
+
     def totals(self, building_count):
         records = [tag(f"t{i}") for i in range(4)]
         config = set_page_buildings({}, 1, [f"Building {i + 1}" for i in range(building_count)])
@@ -41,6 +81,25 @@ class SharedBuildingTests(unittest.TestCase):
         for count in (1, 2, 3, 5):
             with self.subTest(buildings=count):
                 self.totals(count)
+
+    def test_shared_floor_plan_navigation_tracks_repeated_selection_changes(self):
+        pages = [12, 28, 34]
+        state = {"review_page_tags": 7,
+                 "review_view_tags": {"mode": "context", "focus_request": 0}}
+        for selected, expected in ((28, 28), (34, 34), (28, 28), (28, None)):
+            target = sync_shared_building_page_selection(
+                state, selected, pages, page_count=69)
+            self.assertEqual(target, expected)
+        self.assertEqual(state["review_page_tags"], 28)
+        self.assertTrue(state["review_view_tags"]["page_navigation"])
+        self.assertEqual(state["review_view_tags"]["focus_request"], 3)
+        self.assertIsNone(sync_shared_building_page_selection(
+            state, "not-a-page", pages, page_count=69))
+        self.assertIsNone(sync_shared_building_page_selection(
+            state, 70, pages, page_count=69))
+        self.assertIsNone(sync_shared_building_page_selection(
+            state, 27, pages, page_count=69))
+        self.assertEqual(state["review_page_tags"], 28)
 
     def test_page_assignments_are_independent_and_deduplicated(self):
         config = set_page_buildings({}, 1, [" Building 3 ", "Building 4", "building 3"])
@@ -250,6 +309,8 @@ class SharedBuildingTests(unittest.TestCase):
 
     def test_existing_viewer_receives_identity_preserving_marker_lists(self):
         app_source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
+        shared_source = (Path(__file__).parents[1] / "core" / "shared_buildings.py").read_text(
+            encoding="utf-8")
         viewer_source = (Path(__file__).parents[1] / "components" / "page_viewer" /
                          "index.html").read_text(encoding="utf-8")
         self.assertIn('["Floor Tag List", "Floor Unit Summary", "Shared Buildings"]',
@@ -272,6 +333,12 @@ class SharedBuildingTests(unittest.TestCase):
         self.assertIn('sourceX:original.source_x??original.x', viewer_source)
         self.assertIn('x:d.sourceX+dx', viewer_source)
         self.assertIn('"source_x":', app_source)
+        self.assertIn('on_change=_navigate_review_to_shared_floor_plan', app_source)
+        self.assertIn('args=(pages, page_count)', app_source)
+        self.assertIn('sync_shared_building_page_selection(', app_source)
+        self.assertIn('state["review_page_tags"] = target', shared_source)
+        self.assertIn('view_state["page_navigation"] = True', shared_source)
+        self.assertIn('page_number=review_page, page_count=page_count', app_source)
 
 
 if __name__ == "__main__":
