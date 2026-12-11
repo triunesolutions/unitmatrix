@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1080" viewBox="0 0 1600 1080" role="img" aria-labelledby="title desc">
+  <metadata id="mockup-revision">Design 2 verification pass — 2026-12-08</metadata>
+  <title id="title">Unit Matrix — Project Creation and PDF Upload</title>
+  <desc id="desc">Project creation screen with a three-step progress header, project details and access form, a large multiple-PDF drag-and-drop area, file validation, upload progress, duplicate and error states, and cancel and continue controls.</desc>
+  <defs>
+    <linearGradient id="top" x2="0" y2="1"><stop stop-color="#173852"/><stop offset="1" stop-color="#102b42"/></linearGradient>
+    <linearGradient id="drop" x2="0" y2="1"><stop stop-color="#f8fbfd"/><stop offset="1" stop-color="#f2f7fa"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="3" stdDeviation="8" flood-color="#18364d" flood-opacity=".08"/></filter>
+    <style>
+      .ui{font-family:Inter,"Segoe UI",Arial,sans-serif;fill:#233746}.muted{fill:#71808d}.small{font-size:12px}.tiny{font-size:10px}.label{font-size:11px;font-weight:650;letter-spacing:.07em}.body{font-size:13px}.title{font-size:25px;font-weight:700;letter-spacing:-.35px}.section{font-size:16px;font-weight:700}.field{font-size:12px;font-weight:650}.line{stroke:#e2e8ed;stroke-width:1}.icon{stroke:#5d7181;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+    </style>
+  </defs>
+  <rect width="1600" height="1080" fill="#f3f6f8"/>
+  <!-- shared Unit Matrix application bar -->
+  <rect width="1600" height="58" fill="#12324a"/>
+  <g class="ui">
+    <rect x="20" y="13" width="31" height="31" rx="7" fill="#e27a37"/>
+    <path d="M28 35V22h4v9l7-9h5l-7 8 7 5h-6l-6-4v4z" fill="#fff"/>
+    <text x="62" y="29" fill="#fff" font-size="17" font-weight="700">UNIT MATRIX</text>
+    <text x="62" y="43" fill="#adc1d0" font-size="9" letter-spacing="1.2">HVAC TAKEOFF</text>
+    <line x1="207" y1="14" x2="207" y2="44" stroke="#ffffff33"/>
+    <text x="229" y="35" fill="#e9f1f6" font-size="13">Projects</text>
+    <text x="300" y="35" fill="#afc0cb" font-size="13">Help</text>
+    <circle cx="1432" cy="29" r="4" fill="#6bd0a0"/><text x="1443" y="33" fill="#d8e5ec" font-size="11">All changes saved</text>
+    <circle cx="1530" cy="29" r="16" fill="#dce8ef"/><text x="1530" y="33" text-anchor="middle" fill="#173852" font-size="11" font-weight="700">AR</text>
+    <path d="M1554 26l4 4 4-4" stroke="#cad7df" fill="none" stroke-width="1.5"/>
+  </g>
+  <!-- compact left rail -->
+  <rect x="0" y="58" width="66" height="1022" fill="#fff"/><line x1="65" y1="58" x2="65" y2="1080" class="line"/>
+  <g class="icon">
+    <rect x="17" y="91" width="32" height="32" rx="7" fill="#eaf2f8" stroke="none"/><rect x="25" y="100" width="16" height="14" rx="2"/><path d="M25 105h16M30 105v9" stroke="#235d86"/>
+    <circle cx="33" cy="158" r="7"/><path d="M33 154v5l3 2"/>
+    <path d="M24 204h7l2 2h10v12H24z"/>
+    <path d="M26 263h14m-14 5h14m-14 5h9"/>
+  </g>
+  <text x="33" y="986" text-anchor="middle" class="ui tiny muted">HELP</text>
+  <!-- main heading and back action -->
+  <g class="ui">
+    <text x="105" y="94" class="small muted">PROJECTS  /  NEW PROJECT</text>
+    <text x="105" y="131" class="title">Create a project</text>
+    <text x="105" y="155" class="body muted">Set up project details, add your drawing PDFs, and review before creating.</text>
+    <rect x="1380" y="91" width="178" height="38" rx="6" fill="#fff" stroke="#d8e0e6"/>
+    <path d="M1400 110h13m-13 0 5-5m-5 5 5 5" class="icon"/>
+    <text x="1422" y="115" class="small">Back to Projects</text>
+  </g>
+  <!-- three-step workflow -->
+  <rect x="105" y="177" width="1453" height="83" rx="9" fill="#fff" stroke="#e0e6eb"/>
+  <g class="ui">
+    <circle cx="153" cy="218" r="16" fill="#e7f2f8"/><path d="M146 218l5 5 9-10" stroke="#215f87" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="180" y="215" font-size="13" font-weight="650" fill="#285f81">Project details</text><text x="180" y="234" class="tiny muted">Name, job and access</text>
+    <line x1="348" y1="218" x2="605" y2="218" stroke="#cad8e2" stroke-width="2"/>
+    <circle cx="640" cy="218" r="18" fill="#1f628e"/><text x="640" y="222" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">2</text>
+    <text x="670" y="215" font-size="13" font-weight="700" fill="#174d72">Upload documents</text><text x="670" y="234" class="tiny muted">Add and validate PDFs</text>
+    <line x1="845" y1="218" x2="1100" y2="218" stroke="#d7e0e6" stroke-width="2"/>
+    <circle cx="1134" cy="218" r="16" fill="#f1f4f6"/><text x="1134" y="222" text-anchor="middle" font-size="11" font-weight="700" fill="#82919c">3</text>
+    <text x="1161" y="215" font-size="13" font-weight="650" fill="#71808d">Review &amp; create</text><text x="1161" y="234" class="tiny muted">Confirm before saving</text>
+    <text x="1519" y="222" text-anchor="end" class="tiny muted">Step 2 of 3</text>
+  </g>
+  <!-- project details card -->
+  <g filter="url(#shadow)"><rect x="105" y="280" width="605" height="704" rx="9" fill="#fff" stroke="#e0e6eb"/></g>
+  <g class="ui">
+    <text x="130" y="316" class="section">Project details</text>
+    <text x="130" y="338" class="small muted">These details identify this takeoff for your team.</text>
+    <text x="130" y="376" class="field">Project name <tspan fill="#c35246">*</tspan></text>
+    <rect x="130" y="386" width="555" height="39" rx="5" fill="#fff" stroke="#b9c9d4"/>
+    <text x="143" y="411" class="body">West Tower — HVAC Takeoff</text>
+    <text x="130" y="455" class="field">Customer / client name <tspan fill="#c35246">*</tspan></text>
+    <rect x="130" y="465" width="555" height="39" rx="5" fill="#fff" stroke="#b9c9d4"/><text x="143" y="490" class="body">Northline Construction</text>
+    <text x="130" y="534" class="field">Project number / job number</text>
+    <rect x="130" y="544" width="265" height="39" rx="5" fill="#fff" stroke="#d5dfe5"/><text x="143" y="569" class="body">UM-24018</text>
+    <text x="415" y="534" class="field">Project type</text>
+    <rect x="415" y="544" width="270" height="39" rx="5" fill="#f6f9fb" stroke="#d5dfe5"/><text x="428" y="569" class="body">HVAC Takeoff</text><path d="M665 559l5 5 5-5" class="icon"/>
+    <text x="130" y="612" class="field">Project location</text>
+    <rect x="130" y="622" width="555" height="39" rx="5" fill="#fff" stroke="#d5dfe5"/><path d="M145 638c0-4 3-7 7-7s7 3 7 7c0 4-7 11-7 11s-7-7-7-11z" class="icon"/><circle cx="152" cy="638" r="2" class="icon"/><text x="169" y="647" class="body">Seattle, Washington</text>
+    <text x="130" y="690" class="field">Project description</text>
+    <rect x="130" y="700" width="555" height="78" rx="5" fill="#fff" stroke="#d5dfe5"/><text x="143" y="725" class="small">HVAC unit count and equipment takeoff for the</text><text x="143" y="743" class="small">West Tower residential floors and amenity areas.</text><text x="670" y="764" text-anchor="end" class="tiny muted">89 / 500</text>
+    <line x1="130" y1="802" x2="685" y2="802" class="line"/>
+    <text x="130" y="831" class="section">Owner &amp; team access</text>
+    <text x="130" y="852" class="small muted">Choose who can edit this project and who can view it.</text>
+    <text x="130" y="882" class="field">Project owner</text>
+    <rect x="130" y="891" width="265" height="45" rx="6" fill="#f8fafb" stroke="#e0e6eb"/><circle cx="151" cy="913" r="13" fill="#e5eef5"/><text x="151" y="917" text-anchor="middle" class="tiny" font-weight="700">AR</text><text x="172" y="909" class="small" font-weight="650">Alex Rivera (you)</text><text x="172" y="925" class="tiny muted">Project owner</text>
+    <text x="415" y="882" class="field">Team members</text>
+    <rect x="415" y="891" width="270" height="45" rx="6" fill="#fff" stroke="#d5dfe5"/><circle cx="436" cy="913" r="12" fill="#f4e9dc"/><text x="436" y="917" text-anchor="middle" class="tiny" font-weight="700">MK</text><text x="456" y="909" class="small">Maya Kim</text><text x="456" y="925" class="tiny muted">Editor</text><path d="M649 909l5 5 5-5" class="icon"/>
+    <text x="130" y="962" class="tiny muted">+ Add a member   ·   Set each person to Editor or Viewer</text>
+  </g>
+  <!-- upload card -->
+  <g filter="url(#shadow)"><rect x="730" y="280" width="828" height="704" rx="9" fill="#fff" stroke="#e0e6eb"/></g>
+  <g class="ui">
+    <text x="755" y="316" class="section">Upload documents</text>
+    <text x="755" y="338" class="small muted">Add the PDF drawing sets for this project. You can add more revisions later.</text>
+    <rect x="1370" y="297" width="162" height="31" rx="5" fill="#fff" stroke="#d8e0e6"/><text x="1451" y="317" text-anchor="middle" class="tiny" font-weight="650">4 files · 86.4 MB</text>
+    <!-- upload drop area -->
+    <rect x="755" y="356" width="778" height="142" rx="8" fill="#f5f9fb" stroke="#76a5c3" stroke-width="1.5" stroke-dasharray="7 5"/>
+    <circle cx="1144" cy="393" r="21" fill="#e5f0f7"/>
+    <path d="M1144 402v-18m-7 7 7-7 7 7M1132 405v5h24v-5" stroke="#2b6e98" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1144" y="435" text-anchor="middle" font-size="14" font-weight="700">Drag and drop PDF files here</text>
+    <text x="1144" y="455" text-anchor="middle" class="small muted">Add multiple drawing sets at once · PDF only · Up to 300 MB per file</text>
+    <rect x="1082" y="466" width="124" height="25" rx="5" fill="#fff" stroke="#cddae3"/><text x="1144" y="483" text-anchor="middle" class="tiny" font-weight="650" fill="#245f86">Browse files</text>
+    <!-- queue heading / validation legend -->
+    <text x="755" y="532" class="field">Files in this upload</text>
+    <text x="1070" y="532" class="tiny muted">2 selected</text>
+    <rect x="1397" y="516" width="136" height="27" rx="5" fill="#fff" stroke="#d8e0e6"/><path d="M1411 525h9m-8 0 1 10h6l1-10m-6-2v-2h4v2" stroke="#a34c42" fill="none" stroke-width="1.2"/><text x="1426" y="534" class="tiny" font-weight="650" fill="#9c4c43">Remove selected</text>
+    <rect x="755" y="547" width="778" height="34" rx="5" fill="#f7f9fb"/>
+    <rect x="770" y="557" width="13" height="13" rx="2" fill="#fff" stroke="#8195a2"/><text x="789" y="569" font-size="8.5" class="muted">SELECT ALL</text><text x="850" y="569" class="label muted">FILE NAME</text><text x="1060" y="569" class="label muted">SIZE</text><text x="1135" y="569" class="label muted">PAGES</text><text x="1195" y="569" class="label muted">UPLOAD STATUS</text><text x="1319" y="569" class="label muted">PROCESSING STATUS</text><text x="1502" y="569" class="label muted">ACTIONS</text>
+    <!-- row 1 complete -->
+    <rect x="755" y="581" width="778" height="76" fill="#fff"/>
+    <rect x="770" y="612" width="13" height="13" rx="2" fill="#fff" stroke="#7c9bae"/><path d="M773 618l3 3 5-6" stroke="#26729d" fill="none" stroke-width="1.4"/>
+    <rect x="790" y="591" width="42" height="54" rx="3" fill="#fbfcfd" stroke="#cbd8e0"/><path d="M794 596h34v40h-34zM794 606h34M804 606v30M815 606v30M794 619h10m5 0h19M794 627h34M794 633h10m5 0h19" stroke="#718b9a" stroke-width=".8" fill="none"/><path d="M797 610h3v3h-3zm10 0h3v3h-3zm12 0h3v3h-3zm-14 12h3v3h-3zm11 0h3v3h-3z" fill="#4e86a6"/><path d="M798 601h22m-22 2h12" stroke="#cf8153" stroke-width=".9"/><rect x="817" y="637" width="11" height="7" fill="#e6edf1"/><text x="818" y="642" font-size="3.2" fill="#526b7a">M-001</text>
+    <text x="840" y="608" class="small" font-weight="650">Mechanical_Set_RevA.pdf</text><text x="840" y="628" class="tiny muted">Processed · SHA-256 checked</text>
+    <text x="1060" y="616" class="small">32.8 MB</text><text x="1135" y="616" class="small">42</text>
+    <circle cx="1202" cy="612" r="6" fill="#e8f5ec"/><path d="M1199 612l2 2 4-5" stroke="#37845a" fill="none" stroke-width="1.2"/><text x="1213" y="616" class="tiny" fill="#347751">Uploaded</text>
+    <rect x="1319" y="601" width="58" height="21" rx="10" fill="#e8f5ec"/><circle cx="1330" cy="611.5" r="3" fill="#399765"/><text x="1338" y="615" font-size="9" font-weight="650" fill="#276747">Ready</text>
+    <g class="icon"><path d="M1463 607l10 10m0-10-10 10"/><path d="M1500 607h20M1510 597v20"/></g>
+    <text x="1485" y="640" text-anchor="middle" font-size="8.5" class="muted">Remove / Replace</text>
+    <line x1="755" y1="657" x2="1533" y2="657" class="line"/>
+    <!-- row 2 uploading -->
+    <rect x="755" y="658" width="778" height="80" fill="#fff"/>
+    <rect x="770" y="689" width="13" height="13" rx="2" fill="#fff" stroke="#7c9bae"/><path d="M773 695l3 3 5-6" stroke="#26729d" fill="none" stroke-width="1.4"/>
+    <rect x="790" y="670" width="42" height="54" rx="3" fill="#fbfcfd" stroke="#cbd8e0"/><path d="M794 675h34v40h-34zM794 684h34M804 684v31M817 684v31M794 695h10m5 0h19M794 705h34M810 695v10" stroke="#718b9a" stroke-width=".8" fill="none"/><path d="M797 688h3v3h-3zm11 0h3v3h-3zm13 0h3v3h-3zm-13 12h3v3h-3zm12 0h3v3h-3z" fill="#4e86a6"/><path d="M797 710h8m5 0h11" stroke="#cf8153" stroke-width="1"/><rect x="817" y="716" width="11" height="7" fill="#e6edf1"/><text x="818" y="721" font-size="3.2" fill="#526b7a">A-101</text>
+    <text x="840" y="687" class="small" font-weight="650">Architectural_Core_Plans.pdf</text><text x="840" y="707" class="tiny muted">Secure upload in progress</text>
+    <text x="1060" y="694" class="small">28.1 MB</text><text x="1135" y="694" class="small">38</text>
+    <text x="1195" y="682" class="tiny" fill="#536d7d">Uploading · 63%</text><rect x="1195" y="691" width="104" height="6" rx="3" fill="#e6edf2"/><rect x="1195" y="691" width="66" height="6" rx="3" fill="#4386ae"/>
+    <rect x="1319" y="681" width="83" height="21" rx="10" fill="#f1f4f6"/><circle cx="1330" cy="691.5" r="3" fill="#8999a4"/><text x="1338" y="695" font-size="9" font-weight="650" fill="#657783">Queued</text>
+    <g class="icon"><path d="M1463 684l10 10m0-10-10 10"/><path d="M1500 684h20M1510 674v20"/></g><text x="1485" y="718" text-anchor="middle" font-size="8.5" class="muted">Remove / Replace</text>
+    <line x1="755" y1="738" x2="1533" y2="738" class="line"/>
+    <!-- row 3 duplicate -->
+    <rect x="755" y="739" width="778" height="80" fill="#fffdf8"/>
+    <rect x="770" y="770" width="13" height="13" rx="2" fill="#fff" stroke="#9cabb4"/>
+    <rect x="790" y="751" width="42" height="54" rx="3" fill="#fbfcfd" stroke="#cbd8e0"/><path d="M794 756h34v40h-34zM794 765h34M805 765v31M816 765v31M794 776h11m5 0h18M794 785h34M801 776v9m8 3h12" stroke="#718b9a" stroke-width=".8" fill="none"/><path d="M797 769h3v3h-3zm12 0h3v3h-3zm12 0h3v3h-3zm-14 12h3v3h-3zm12 0h3v3h-3z" fill="#4e86a6"/><path d="M798 791h8m5 0h12" stroke="#cf8153" stroke-width="1"/><rect x="817" y="797" width="11" height="7" fill="#e6edf1"/><text x="818" y="802" font-size="3.2" fill="#526b7a">M-204</text>
+    <text x="840" y="768" class="small" font-weight="650">Mechanical_Set_RevA_copy.pdf</text><circle cx="845" cy="785" r="5" fill="#fff2d9"/><text x="845" y="788" text-anchor="middle" font-size="8" font-weight="700" fill="#a66c13">!</text><text x="855" y="788" class="tiny" fill="#8b621a">Possible duplicate · Same file as row 1</text>
+    <text x="1060" y="775" class="small">32.8 MB</text><text x="1135" y="775" class="small">42</text>
+    <circle cx="1202" cy="769" r="6" fill="#e8f5ec"/><path d="M1199 769l2 2 4-5" stroke="#37845a" fill="none" stroke-width="1.2"/><text x="1213" y="773" class="tiny" fill="#347751">Uploaded</text>
+    <rect x="1319" y="758" width="99" height="21" rx="10" fill="#eaf1f7"/><circle cx="1330" cy="768.5" r="3" fill="#6686a0"/><text x="1338" y="772" font-size="9" font-weight="650" fill="#46657b">Processing</text>
+    <g class="icon"><path d="M1463 765l10 10m0-10-10 10"/><path d="M1500 765h20M1510 755v20"/></g><text x="1485" y="799" text-anchor="middle" font-size="8.5" class="muted">Remove / Replace</text>
+    <line x1="755" y1="819" x2="1533" y2="819" class="line"/>
+    <!-- row 4 error -->
+    <rect x="755" y="820" width="778" height="82" fill="#fffafa"/>
+    <rect x="770" y="851" width="13" height="13" rx="2" fill="#fff" stroke="#9cabb4"/>
+    <rect x="790" y="832" width="42" height="54" rx="3" fill="#fbfcfd" stroke="#cbd8e0"/><path d="M794 837h34v40h-34zM794 846h34M804 846v31M818 846v31M794 858h10m4 0h20M794 868h34M804 858v10" stroke="#718b9a" stroke-width=".8" fill="none"/><path d="M797 850h3v3h-3zm12 0h3v3h-3zm13 0h3v3h-3zm-13 13h3v3h-3zm12 0h3v3h-3z" fill="#4e86a6"/><path d="M797 872h9m4 0h12" stroke="#cf8153" stroke-width="1"/><rect x="817" y="878" width="11" height="7" fill="#e6edf1"/><text x="818" y="883" font-size="3.2" fill="#526b7a">M-501</text>
+    <text x="840" y="849" class="small" font-weight="650">Scanned_Addendum.pdf</text><text x="840" y="869" class="tiny muted">File could not be verified</text>
+    <text x="1060" y="856" class="small">25.5 MB</text><text x="1135" y="856" class="small muted">—</text>
+    <circle cx="1202" cy="850" r="6" fill="#fde9e6"/><path d="M1200 848l4 4m0-4-4 4" stroke="#b95046" stroke-width="1.2"/><text x="1213" y="854" class="tiny" fill="#a64941">Failed</text>
+    <text x="1319" y="854" class="tiny muted">—</text><text x="1319" y="876" class="tiny" fill="#9c5750">Damaged or password protected</text>
+    <rect x="1448" y="843" width="72" height="25" rx="5" fill="#fff" stroke="#d9c2bf"/><text x="1484" y="860" text-anchor="middle" class="tiny" font-weight="650" fill="#9c4c43">Retry</text>
+    <line x1="755" y1="902" x2="1533" y2="902" class="line"/>
+    <rect x="755" y="907" width="778" height="74" rx="6" fill="#f5f9fb" stroke="#dce7ed"/>
+    <text x="770" y="924" class="tiny" font-weight="700" fill="#456477">PROCESSED DOCUMENT DETAILS</text>
+    <text x="770" y="943" class="small" font-weight="650">Mechanical_Set_RevA.pdf</text>
+    <text x="1020" y="943" class="tiny muted">42 pages · 40 extracted sheets</text>
+    <text x="770" y="961" class="tiny muted">Sheet numbers: M-001, M-002, M-101–M-138</text>
+    <text x="1020" y="961" class="tiny muted">Titles: HVAC Floor Plan – Level 1, Level 2, Roof &amp; Schedules</text>
+    <rect x="1364" y="930" width="153" height="30" rx="5" fill="#fff" stroke="#bfd0dc"/><text x="1440" y="949" text-anchor="middle" class="tiny" font-weight="650" fill="#2b688d">Review Page Details</text>
+  </g>
+  <!-- upload validation / storage note -->
+  <rect x="730" y="1000" width="828" height="48" rx="7" fill="#edf5fa" stroke="#d6e5ee"/>
+  <circle cx="754" cy="1024" r="8" fill="#dcecf5"/><text x="754" y="1028" text-anchor="middle" font-size="11" font-weight="700" fill="#34749b">i</text>
+  <text x="772" y="1021" class="ui small" fill="#355b73">Your original PDFs are preserved. Uploading a revised drawing later creates a new revision.</text>
+  <text x="772" y="1037" class="ui tiny muted">Files are private to this project and shared only with its members.</text>
+  <!-- sticky footer actions -->
+  <rect x="66" y="1060" width="1534" height="20" fill="#fff"/>
+  <rect x="66" y="1048" width="1534" height="32" fill="#fff"/><line x1="66" y1="1048" x2="1600" y2="1048" class="line"/>
+  <g class="ui">
+    <text x="105" y="1070" class="tiny muted">Required fields marked with <tspan fill="#c35246">*</tspan></text>
+    <rect x="1292" y="1053" width="104" height="25" rx="5" fill="#fff" stroke="#d6dfe5"/><text x="1344" y="1070" text-anchor="middle" class="tiny" font-weight="650">Cancel</text>
+    <rect x="1406" y="1053" width="152" height="25" rx="5" fill="#aebdca"/><text x="1482" y="1070" text-anchor="middle" class="tiny" font-weight="650" fill="#fff">Continue to Review →</text>
+  </g>
+</svg>

@@ -2,28 +2,34 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 *{box-sizing:border-box}html,body{height:100%;margin:0;font:13px Arial,sans-serif;color:#263238;background:#fff}body{overflow:hidden}
+.toolbar{display:flex;gap:8px;padding:5px 0;align-items:center}.toolbar input,.toolbar select{min-width:0;padding:5px;border:1px solid #c7cdd3;border-radius:4px}.toolbar input{flex:1}.count{color:#66717b;white-space:nowrap}
 .wrap{height:260px;max-height:260px;overflow:auto;border:1px solid #d1d8df;border-radius:4px}
-table{width:100%;border-collapse:collapse}th,td{padding:5px 7px;border-bottom:1px solid #e2e6ea;text-align:left}
+table{width:max-content;min-width:100%;border-collapse:collapse}th,td{min-width:90px;padding:5px 7px;border-bottom:1px solid #e2e6ea;text-align:left;white-space:nowrap}
 th{position:sticky;top:0;background:#f7f8fa;z-index:1;font-weight:600}.selected{background:#fff3e8}
 .pick{border:0;background:none;padding:2px 0;color:#263238;text-align:left;cursor:pointer;font:inherit}
 .pick:hover{text-decoration:underline}.edit-inline{display:flex;gap:5px;align-items:center}.edit-inline input{min-width:90px;width:100%;padding:4px;border:1px solid #c7cdd3;border-radius:3px}
 button.action{border:1px solid #c7cdd3;background:#fff;border-radius:3px;padding:3px 7px;cursor:pointer;color:#263238}
 button.action:hover{background:#f2f5f8}.origin{display:inline-block;margin-left:6px;padding:1px 5px;border-radius:9px;background:#e4f3ed;color:#126448;font-size:10px;font-weight:700}.empty{padding:8px;color:#66717b}
-</style></head><body><div class="wrap"><table><thead><tr><th>Tag</th><th>Page</th></tr></thead><tbody id="rows"></tbody></table></div>
+</style></head><body><div class="toolbar"><input id="search" type="search" placeholder="Search markups" aria-label="Search markups"><select id="page-filter" aria-label="Filter by page"><option value="all">All pages</option></select><span class="count" id="count"></span></div><div class="wrap"><table><thead><tr><th><button class="pick" data-sort="name">Tag ↕</button></th><th><button class="pick" data-sort="page">Page ↕</button></th><th><button class="pick" data-sort="unit_no">Unit ↕</button></th><th><button class="pick" data-sort="floor_level">Floor ↕</button></th><th><button class="pick" data-sort="source">Source ↕</button></th></tr></thead><tbody id="rows"></tbody></table></div>
 <script>
 "use strict";
 function post(message){parent.postMessage(Object.assign({isStreamlitMessage:true},message),"*")}
 function emit(value){post({type:"streamlit:setComponentValue",dataType:"json",value})}
-let args={},sequence=0,signature="";
+let args={},sequence=0,signature="",sortKey="page",sortDirection=1;
 function send(type,row,extra={}){emit({type,id:String(row.id),event_id:`${args.instance||'table'}-${Date.now()}-${++sequence}`,...extra})}
 function render(a){
   args=a;
-  const sig=JSON.stringify([a.rows,a.selected,a.editing]);
+  const query=document.getElementById("search").value.trim().toLocaleLowerCase();
+  const pageFilter=document.getElementById("page-filter").value;
+  const sig=JSON.stringify([a.rows,a.selected,a.editing,query,pageFilter,sortKey,sortDirection]);
   if(sig===signature)return;
   signature=sig;
   const body=document.getElementById("rows");
   body.replaceChildren();
-  for(const row of a.rows||[]){
+  const rows=(a.rows||[]).filter(row=>(!query||[row.name,row.unit_no,row.floor_level,row.source].some(value=>String(value||"").toLocaleLowerCase().includes(query)))&&(pageFilter==="all"||String(row.page)===pageFilter));
+  rows.sort((left,right)=>String(left[sortKey]??"").localeCompare(String(right[sortKey]??""),undefined,{numeric:true,sensitivity:"base"})*sortDirection);
+  document.getElementById("count").textContent=`${rows.length} / ${(a.rows||[]).length}`;
+  for(const row of rows){
     const tr=document.createElement("tr");
     tr.dataset.id=String(row.id);
     if(String(row.id)===String(a.selected))tr.classList.add("selected");
@@ -51,17 +57,21 @@ function render(a){
       nameCell.appendChild(name);
     }
     if(row.origin){const origin=document.createElement("span");origin.className="origin";origin.textContent=row.origin;origin.title="Copied from an approved source-floor correspondence";nameCell.appendChild(origin)}
-    const page=document.createElement("td");page.textContent=row.page;
-    tr.append(nameCell,page);body.appendChild(tr);
+    const fields=[row.page,row.unit_no,row.floor_level,row.source];
+    tr.append(nameCell,...fields.map(value=>{const cell=document.createElement("td");cell.textContent=value??"";return cell}));body.appendChild(tr);
   }
-  if(!a.rows||!a.rows.length){
+  if(!rows.length){
     const tr=document.createElement("tr"),td=document.createElement("td");
-    td.className="empty";td.colSpan=2;td.textContent="No tags.";
+    td.className="empty";td.colSpan=5;td.textContent=(a.rows||[]).length?"No markups match the current search and filter.":"No tags.";
     tr.appendChild(td);body.appendChild(tr);
   }
   const selected=body.querySelector("tr.selected");
   if(selected)selected.scrollIntoView({block:"nearest"});
-}let tableHeight=260;
-function resizeTable(height){tableHeight=Math.max(120,Math.min(420,Number(height)||260));const wrap=document.querySelector('.wrap');wrap.style.height=`${tableHeight}px`;wrap.style.maxHeight='none';post({type:'streamlit:setFrameHeight',height:tableHeight})}
-window.addEventListener("message",event=>{if(event.data?.type==="streamlit:render")render(event.data.args||{});else if(event.data?.type==="unitmatrix:tableResize")resizeTable(event.data.height)});post({type:"streamlit:componentReady",apiVersion:1});post({type:"streamlit:setFrameHeight",height:280});parent.postMessage({type:'unitmatrix:tableResizeReady'},'*');
+}
+document.getElementById("search").addEventListener("input",()=>{signature="";render(args)});
+document.getElementById("page-filter").addEventListener("change",()=>{signature="";render(args)});
+document.querySelectorAll("[data-sort]").forEach(button=>button.addEventListener("click",()=>{if(sortKey===button.dataset.sort)sortDirection*=-1;else{sortKey=button.dataset.sort;sortDirection=1}signature="";render(args)}));
+let tableHeight=260;
+function resizeTable(height){tableHeight=Math.max(80,Math.min(420,Number(height)||180));const wrap=document.querySelector('.wrap');wrap.style.height=`${tableHeight}px`;wrap.style.maxHeight='none';post({type:'streamlit:setFrameHeight',height:tableHeight+50})}
+window.addEventListener("message",event=>{if(event.data?.type==="streamlit:render"){const prior=document.getElementById("page-filter").value;render(event.data.args||{});const options=[...new Set((args.rows||[]).map(row=>String(row.page)))].sort((a,b)=>Number(a)-Number(b));const select=document.getElementById("page-filter");const wanted=prior;select.replaceChildren(new Option("All pages","all"),...options.map(value=>new Option(`Page ${value}`,value)));if([...select.options].some(option=>option.value===wanted))select.value=wanted;signature="";render(args)}else if(event.data?.type==="unitmatrix:tableResize")resizeTable(event.data.height)});post({type:"streamlit:componentReady",apiVersion:1});post({type:"streamlit:setFrameHeight",height:310});parent.postMessage({type:'unitmatrix:tableResizeReady'},'*');
 </script></body></html>

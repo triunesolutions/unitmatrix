@@ -5,21 +5,15 @@ import pymupdf as fitz
 
 from core.detect import (_has_adjacent_unit_number, _lines, detect_unit_tags,
                          detect_unit_types)
+from core.pdf_workflows import count_page
 
 
 NITIN = Path(r"C:\Users\91739\Downloads\Nitin_9.23.26 Town Lake Austin (2).pdf")
 
 
 def _auto_detect_page(page, page_number):
-    """Mirror the production Auto Detect merge of typed and bedroom-stack tags."""
-    found = detect_unit_types(page, page_number)
-    for tag in detect_unit_tags(page, page_number, [item["unit"] for item in found]):
-        cx, cy = tag["x"] + tag["w"] / 2, tag["y"] + tag["h"] / 2
-        if not any(((other["x"] + other["w"] / 2 - cx) ** 2
-                    + (other["y"] + other["h"] / 2 - cy) ** 2) ** 0.5 < 90
-                   for other in found):
-            found.append(tag)
-    return found
+    """Use the same Floor Plan workflow function as the Streamlit and API callers."""
+    return count_page(page, page_number)
 
 
 @unittest.skipUnless(NITIN.is_file(), "Nitin Town Lake sample PDF is not available")

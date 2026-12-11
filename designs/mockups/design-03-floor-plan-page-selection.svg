@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1200" viewBox="0 0 1920 1200" role="img" aria-labelledby="title desc">
+  <title id="title">Unit Matrix — Floor Plan Page Selection</title>
+  <desc id="desc">Desktop HVAC drawing workspace. Page 7 M-201 is open in the large central viewer but is not selected for detection. Pages 5 and 8 are checked, and page 2 is selected elsewhere, for three selected pages total. A separate right panel configures Floor Plan Tags detection.</desc>
+  <defs>
+    <linearGradient id="nav" x2="0" y2="1"><stop stop-color="#173852"/><stop offset="1" stop-color="#102b42"/></linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="3" stdDeviation="7" flood-color="#18364d" flood-opacity=".12"/></filter>
+    <style>
+      .ui{font-family:Inter,"Segoe UI",Arial,sans-serif;fill:#233746}.muted{fill:#71808d}.tiny{font-size:10px}.small{font-size:12px}.body{font-size:13px}.label{font-size:10px;font-weight:700;letter-spacing:.09em}.section{font-size:15px;font-weight:700}.strong{font-weight:650}.navtext{fill:#e8f0f5;font-size:13px}.border{stroke:#dce4e9;stroke-width:1}.icon{stroke:#607687;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+      .wall{fill:none;stroke:#344a55;stroke-width:2.2}.thin{fill:none;stroke:#8b9aa2;stroke-width:1}.duct{fill:none;stroke:#d87538;stroke-width:4;stroke-linejoin:round;stroke-linecap:round}.branch{fill:none;stroke:#d87538;stroke-width:2.3;stroke-linejoin:round;stroke-linecap:round}.dimension{fill:none;stroke:#87969e;stroke-width:.8}.sheet{font-family:Arial,sans-serif;fill:#40545e}.room{font-size:11px;letter-spacing:.3px;fill:#65757d}.sheetnote{font-size:8px;fill:#71808a}
+    </style>
+    <g id="diffuser"><rect x="-13" y="-13" width="26" height="26" fill="#fff" stroke="#3e7899" stroke-width="1.4"/><path d="M-9-9L9 9M9-9L-9 9M-12 0H12M0-12V12" stroke="#3e7899" stroke-width="1"/></g>
+    <g id="grille"><rect x="-16" y="-7" width="32" height="14" rx="1" fill="#fff" stroke="#567f94" stroke-width="1.2"/><path d="M-10-4V4M-5-4V4M0-4V4M5-4V4M10-4V4" stroke="#567f94" stroke-width=".8"/></g>
+  </defs>
+  <!-- application navigation -->
+  <rect width="1920" height="60" fill="url(#nav)"/>
+  <g class="ui">
+    <rect x="20" y="14" width="31" height="31" rx="7" fill="#e27a37"/><path d="M28 36V23h4v9l7-9h5l-7 8 7 5h-6l-6-4v4z" fill="#fff"/>
+    <text x="62" y="31" fill="#fff" font-size="17" font-weight="700">UNIT MATRIX</text><text x="62" y="45" fill="#adc1d0" font-size="9" letter-spacing="1.1">HVAC TAKEOFF</text>
+    <line x1="210" y1="14" x2="210" y2="46" stroke="#ffffff33"/><path d="M232 30h17m-17 0 6-6m-6 6 6 6" stroke="#d6e2e9" fill="none" stroke-width="1.6"/>
+    <text x="260" y="35" class="navtext">Back to project</text><line x1="397" y1="14" x2="397" y2="46" stroke="#ffffff33"/>
+    <text x="420" y="27" fill="#aac0cf" font-size="9" letter-spacing="1">PROJECT</text><text x="420" y="44" fill="#fff" font-size="13" font-weight="650">Riverside Medical Pavilion</text><text x="634" y="44" fill="#afc4d1" font-size="11">Job 24-0187</text>
+    <line x1="778" y1="14" x2="778" y2="46" stroke="#ffffff33"/><text x="802" y="27" fill="#aac0cf" font-size="9" letter-spacing="1">CURRENT DOCUMENT</text><text x="802" y="44" fill="#fff" font-size="13">Mechanical_Set_RevA.pdf</text>
+    <circle cx="1480" cy="30" r="4" fill="#69d0a0"/><text x="1492" y="34" fill="#dbe7ed" font-size="11">Saved · synced</text>
+    <rect x="1686" y="12" width="101" height="36" rx="6" fill="#ffffff12" stroke="#8ca3b1"/><text x="1736" y="35" text-anchor="middle" fill="#edf3f6" font-size="12" font-weight="600">Save &amp; exit</text>
+    <rect x="1798" y="12" width="102" height="36" rx="6" fill="#e27a37"/><text x="1849" y="35" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">Continue</text>
+  </g>
+  <!-- document context strip -->
+  <rect y="60" width="1920" height="66" fill="#fff"/><line x1="0" y1="125" x2="1920" y2="125" class="border"/>
+  <g class="ui"><text x="22" y="84" class="tiny muted">PROJECT SETUP  /  DOCUMENTS  /</text><text x="22" y="107" class="section">Floor Plan page selection</text>
+    <rect x="345" y="74" width="234" height="36" rx="6" fill="#f5f8fa" stroke="#dce4e9"/><path d="M361 87h14l4 4h11v11h-29z" class="icon"/><text x="399" y="97" class="small strong">Mechanical_Set_RevA.pdf</text><path d="M557 89l4 4 4-4" class="icon"/>
+    <rect x="600" y="74" width="203" height="36" rx="6" fill="#eef5f8"/><text x="615" y="89" class="tiny muted">DETECTION CATEGORY</text><text x="615" y="103" class="small strong" fill="#2b688d">Floor Plan Tags</text>
+    <rect x="817" y="78" width="224" height="27" rx="13" fill="#f4f7f9"/><circle cx="833" cy="91" r="4" fill="#2c789f"/><text x="845" y="95" class="tiny strong">Detection pages: 2, 5, 8</text>
+    <text x="1057" y="96" class="tiny muted">Preview and detection selection are independent</text>
+  </g>
+  <!-- left document pages panel -->
+  <rect y="126" width="310" height="994" fill="#fff"/><line x1="309" y1="126" x2="309" y2="1120" class="border"/>
+  <g class="ui">
+    <text x="20" y="155" class="section">PDF pages</text><text x="20" y="175" class="tiny muted">Mechanical_Set_RevA.pdf · 42 pages</text>
+    <rect x="18" y="190" width="274" height="35" rx="6" fill="#fff" stroke="#d8e1e7"/><circle cx="34" cy="206" r="5" class="icon"/><path d="M38 210l5 5" class="icon"/><text x="52" y="210" class="small muted">Search sheet or title</text>
+    <rect x="20" y="239" width="14" height="14" rx="3" fill="#fff" stroke="#2d708f" stroke-width="1.4"/><path d="M23 246l3 3 6-7" fill="none" stroke="#2d708f" stroke-width="1.6"/><text x="42" y="250" class="small strong">Select all</text><text x="116" y="250" class="small muted">Clear selection</text>
+    <rect x="20" y="265" width="270" height="28" rx="5" fill="#edf5f9"/><text x="31" y="283" class="tiny strong" fill="#2c6888">3 pages selected for Floor Plan detection</text>
+    <text x="20" y="312" class="tiny muted">PAGE / SHEET</text><text x="255" y="312" text-anchor="middle" class="tiny muted">DETECT</text>
+    <!-- page row 5, selected -->
+    <rect x="12" y="321" width="286" height="150" rx="6" fill="#f8fbfc" stroke="#e0e7eb"/>
+    <rect x="22" y="332" width="14" height="14" rx="3" fill="#287596" stroke="#287596"/><path d="M25 339l3 3 6-7" fill="none" stroke="#fff" stroke-width="1.5"/>
+    <rect x="47" y="332" width="92" height="111" rx="2" fill="#fff" stroke="#bac8d0"/><path d="M55 341h75v70H55zM64 349v53m25-53v53m20-53v53M55 367h75M55 385h75M64 359h15v9H64zm29 19h18v13H93z" fill="none" stroke="#9aaab2" stroke-width=".7"/><path d="M63 377h62m-41-28v20m30 18v14m-44-3h12" fill="none" stroke="#d87538" stroke-width="1.2"/><text x="96" y="436" text-anchor="middle" font-size="5" fill="#607580">M-101</text>
+    <text x="151" y="349" class="small strong">Page 5</text><text x="151" y="366" class="tiny" fill="#2d6c8a">M-101</text><text x="151" y="383" class="tiny muted">Level 1 HVAC Plan</text><rect x="151" y="395" width="48" height="18" rx="9" fill="#e4f2ec"/><text x="175" y="408" text-anchor="middle" font-size="9" fill="#367456">Selected</text><text x="151" y="434" class="tiny muted">11 × 17 in</text>
+    <!-- page row 6, unchecked -->
+    <rect x="12" y="479" width="286" height="150" rx="6" fill="#fff" stroke="#e0e7eb"/>
+    <rect x="22" y="490" width="14" height="14" rx="3" fill="#fff" stroke="#9baab3"/>
+    <rect x="47" y="490" width="92" height="111" rx="2" fill="#fff" stroke="#bac8d0"/><path d="M55 499h75v70H55zM62 507h23v25H62zm29 0h30v25H91zm-29 32h26v23H62zm32 0h27v23H94zM85 507v62M55 532h75" fill="none" stroke="#a1afb6" stroke-width=".75"/><path d="M84 520h12m-21 25h35m-13-38v16" fill="none" stroke="#d87538" stroke-width="1.1"/><text x="96" y="594" text-anchor="middle" font-size="5" fill="#607580">M-102</text>
+    <text x="151" y="507" class="small strong">Page 6</text><text x="151" y="524" class="tiny" fill="#2d6c8a">M-102</text><text x="151" y="541" class="tiny muted">Level 1 Enlarged Plan</text><text x="151" y="576" class="tiny muted">11 × 17 in</text><text x="151" y="596" class="tiny muted">Not selected</text>
+    <!-- page row 7, viewed only, checkbox empty -->
+    <rect x="8" y="637" width="294" height="150" rx="7" fill="#eaf3f8" stroke="#4d8cac" stroke-width="1.6"/><rect x="8" y="637" width="4" height="150" rx="2" fill="#327b9c"/>
+    <rect x="22" y="649" width="14" height="14" rx="3" fill="#fff" stroke="#637f8d" stroke-width="1.3"/>
+    <rect x="47" y="649" width="92" height="111" rx="2" fill="#fff" stroke="#7fa8bc"/><path d="M55 658h75v70H55zM64 667h20v22H64zm28 0h29v22H92zm-28 29h21v23H64zm29 0h26v23H93zm-29-14h64M84 667v47m8-47v47" fill="none" stroke="#95a7af" stroke-width=".8"/><path d="M59 697h58v15H59zm28-28v44m-20-18h47" fill="none" stroke="#d87538" stroke-width="1.4"/><text x="96" y="753" text-anchor="middle" font-size="5" fill="#607580">M-201</text>
+    <text x="151" y="666" class="small strong">Page 7</text><text x="151" y="683" class="tiny" fill="#2d6c8a">M-201</text><text x="151" y="700" class="tiny muted">Level 2 HVAC Plan</text><rect x="151" y="710" width="52" height="18" rx="9" fill="#dcecf4"/><text x="177" y="723" text-anchor="middle" font-size="9" fill="#286b8b">Viewing</text><text x="151" y="753" class="tiny" fill="#536b79">Not selected for detection</text>
+    <!-- page row 8 selected -->
+    <rect x="12" y="795" width="286" height="150" rx="6" fill="#f8fbfc" stroke="#e0e7eb"/>
+    <rect x="22" y="806" width="14" height="14" rx="3" fill="#287596" stroke="#287596"/><path d="M25 813l3 3 6-7" fill="none" stroke="#fff" stroke-width="1.5"/>
+    <rect x="47" y="806" width="92" height="111" rx="2" fill="#fff" stroke="#bac8d0"/><path d="M55 815h75v70H55zM61 823h26v22H61zm33 0h30v22H94zm-33 28h26v25H61zm34 0h27v25H95zm-8-28v47m8-47v47M55 847h75" fill="none" stroke="#9aaab2" stroke-width=".75"/><path d="M60 866h62m-30-42v34m-14-10h36" fill="none" stroke="#d87538" stroke-width="1.2"/><text x="96" y="910" text-anchor="middle" font-size="5" fill="#607580">M-301</text>
+    <text x="151" y="823" class="small strong">Page 8</text><text x="151" y="840" class="tiny" fill="#2d6c8a">M-301</text><text x="151" y="857" class="tiny muted">Roof HVAC Plan</text><rect x="151" y="869" width="48" height="18" rx="9" fill="#e4f2ec"/><text x="175" y="882" text-anchor="middle" font-size="9" fill="#367456">Selected</text><text x="151" y="910" class="tiny muted">11 × 17 in</text>
+    <rect x="20" y="965" width="270" height="100" rx="7" fill="#f4f8fa" stroke="#dce6eb"/><text x="34" y="988" class="tiny strong" fill="#31596e">SELECTION IS INDEPENDENT</text><text x="34" y="1008" class="tiny muted">Open a thumbnail to preview its page.</text><text x="34" y="1024" class="tiny muted">Use the checkbox to include it in detection.</text><text x="34" y="1048" class="tiny muted">Unit Plan page choices are saved separately.</text>
+  </g>
+  <!-- central viewer surface -->
+  <rect x="310" y="126" width="1215" height="994" fill="#e9eef1"/>
+  <g class="ui">
+    <rect x="310" y="126" width="1215" height="50" fill="#fff"/><line x1="310" y1="175" x2="1525" y2="175" class="border"/>
+    <text x="330" y="147" class="tiny muted">VIEWING PAGE</text><text x="330" y="165" class="small strong">7 of 42</text><line x1="405" y1="137" x2="405" y2="166" class="border"/>
+    <rect x="421" y="136" width="31" height="29" rx="4" fill="#f5f8fa" stroke="#dce4e9"/><path d="M441 150h-10m0 0 4-4m-4 4 4 4" class="icon"/><rect x="456" y="136" width="31" height="29" rx="4" fill="#f5f8fa" stroke="#dce4e9"/><path d="M466 150h10m0 0-4-4m4 4-4 4" class="icon"/>
+    <line x1="498" y1="137" x2="498" y2="166" class="border"/><rect x="510" y="136" width="35" height="29" rx="4" fill="#eaf2f7"/><path d="M520 155v-10h14v10m-17 0h20" class="icon"/><text x="555" y="155" class="tiny">Pan</text>
+    <rect x="603" y="136" width="31" height="29" rx="4" fill="#f5f8fa" stroke="#dce4e9"/><text x="618" y="156" text-anchor="middle" class="section">−</text><rect x="637" y="136" width="57" height="29" rx="4" fill="#fff" stroke="#dce4e9"/><text x="665" y="155" text-anchor="middle" class="tiny strong">84%</text><rect x="697" y="136" width="31" height="29" rx="4" fill="#f5f8fa" stroke="#dce4e9"/><text x="712" y="156" text-anchor="middle" class="section">+</text>
+    <line x1="738" y1="137" x2="738" y2="166" class="border"/><rect x="751" y="136" width="80" height="29" rx="4" fill="#f5f8fa" stroke="#dce4e9"/><text x="791" y="155" text-anchor="middle" class="tiny">Fit Page</text><rect x="837" y="136" width="82" height="29" rx="4" fill="#f5f8fa" stroke="#dce4e9"/><text x="878" y="155" text-anchor="middle" class="tiny">Fit Width</text>
+    <line x1="930" y1="137" x2="930" y2="166" class="border"/><rect x="943" y="136" width="66" height="29" rx="4" fill="#f5f8fa" stroke="#dce4e9"/><path d="M960 145a8 8 0 1 1-2 10m0 0v-5m0 5h5" class="icon"/><text x="987" y="155" text-anchor="middle" class="tiny">Rotate</text>
+    <rect x="1018" y="136" width="88" height="29" rx="4" fill="#f5f8fa" stroke="#dce4e9"/><path d="M1031 148v-4h4m-4 4 5-5m29 5v-4h-4m4 4-5-5m-25 9v4h4m-4-4 5 5m29-5v4h-4m4-4-5 5" class="icon"/><text x="1073" y="155" text-anchor="middle" class="tiny">Full screen</text>
+    <text x="1130" y="155" class="tiny muted">Drag to pan · scroll to zoom</text>
+    <!-- sheet stage and readable vector drawing -->
+    <rect x="342" y="191" width="1150" height="855" rx="5" fill="#dfe6ea"/>
+    <g filter="url(#shadow)"><rect x="397" y="208" width="1040" height="818" fill="#fff" stroke="#c4cfd5"/></g>
+    <!-- drawing header / sheet outline -->
+    <text x="433" y="238" class="sheet" font-size="10" font-weight="700" letter-spacing="1.4">RIVERSIDE MEDICAL PAVILION</text><text x="433" y="255" class="sheet" font-size="8">LEVEL 2 — HVAC FLOOR PLAN</text>
+    <text x="1402" y="238" text-anchor="end" class="sheet" font-size="8">MECHANICAL · PERMIT SET · REV A</text>
+    <rect x="432" y="268" width="970" height="691" fill="#fff" stroke="#d2dade" stroke-width="1"/>
+    <!-- building plan perimeter and main corridor -->
+    <path fill="none" stroke="#344a55" stroke-width="2.2" d="M500 323H1328V893H500zM500 323h828M500 893h828"/>
+    <path fill="none" stroke="#344a55" stroke-width="2.2" d="M500 525h828M500 700h828M690 323v202M905 323v202M1110 323v202M690 700v193M905 700v193M1110 700v193"/>
+    <path fill="none" stroke="#344a55" stroke-width="2.2" d="M500 612h115v-87m0 87h713M615 612v88m713-88v88M690 525v87m215-87v87m205-87v87"/>
+    <path class="thin" d="M515 536h160M705 536h185M920 536h175M1124 536h188M515 711h160M705 711h185M920 711h175M1124 711h188"/>
+    <!-- doors and swings -->
+    <path fill="none" stroke="#8b9aa2" stroke-width="1" d="M674 525v-37a37 37 0 0 1 37 37M889 525v-34a34 34 0 0 1 34 34M1094 525v-35a35 35 0 0 1 35 35M674 700v-34a34 34 0 0 1 34 34M889 700v-36a36 36 0 0 1 36 36M1094 700v-34a34 34 0 0 1 34 34M615 596h35a35 35 0 0 1-35 35M1328 596h-35a35 35 0 0 0 35 35"/>
+    <!-- casework, furniture and room cues -->
+    <g fill="none" stroke="#8b9aa2" stroke-width="1"><rect x="525" y="344" width="105" height="42"/><rect x="645" y="445" width="28" height="54"/><rect x="722" y="346" width="125" height="38"/><rect x="742" y="444" width="82" height="43"/><path d="M735 350v30m15-30v30m15-30v30m15-30v30m15-30v30m15-30v30m15-30v30"/><rect x="933" y="348" width="151" height="46"/><path d="M945 356h126m-126 9h126m-126 9h126m-126 9h126"/><rect x="1152" y="350" width="142" height="48"/><circle cx="1180" cy="425" r="16"/><circle cx="1230" cy="425" r="16"/><circle cx="1280" cy="425" r="16"/><rect x="520" y="747" width="145" height="48"/><path d="M529 756h127m-127 9h127m-127 9h127m-127 9h127"/><rect x="717" y="755" width="127" height="30"/><rect x="935" y="749" width="135" height="46"/><rect x="1140" y="747" width="150" height="58"/><path d="M1160 758h110m-110 10h110m-110 10h110m-110 10h110"/></g>
+    <g class="room"><text x="555" y="414">EXAM 2.201</text><text x="753" y="414">EXAM 2.202</text><text x="953" y="414">NURSE STATION</text><text x="1173" y="478">WAITING</text><text x="553" y="844">OFFICE 2.205</text><text x="754" y="844">STAFF</text><text x="955" y="844">CONSULT 2.207</text><text x="1161" y="844">CONFERENCE</text><text x="855" y="641">MAIN CORRIDOR</text></g>
+    <!-- mechanical duct network, branches and air devices -->
+    <path fill="none" stroke="#d87538" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M530 620H1297M795 620V371M1000 620V371M1210 620V371M575 620V767M795 620V767M1000 620V767M1210 620V767"/>
+    <path fill="none" stroke="#d87538" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" d="M575 620V393M795 620V405M1000 620V409M1210 620V421M575 620V817M795 620V819M1000 620V820M1210 620V821M530 620H478M1297 620h-24"/>
+    <path d="M530 620h18l-9-7m9 7-9 7M1297 620h-18l9-7m-9 7 9 7" fill="none" stroke="#d87538" stroke-width="1.5"/>
+    <use href="#diffuser" x="575" y="390"/><use href="#diffuser" x="795" y="402"/><use href="#diffuser" x="1000" y="406"/><use href="#diffuser" x="1210" y="418"/>
+    <use href="#diffuser" x="575" y="817"/><use href="#diffuser" x="795" y="819"/><use href="#diffuser" x="1000" y="820"/><use href="#diffuser" x="1210" y="821"/>
+    <use href="#grille" x="575" y="585"/><use href="#grille" x="795" y="585"/><use href="#grille" x="1000" y="585"/><use href="#grille" x="1210" y="585"/>
+    <use href="#grille" x="575" y="655"/><use href="#grille" x="795" y="655"/><use href="#grille" x="1000" y="655"/><use href="#grille" x="1210" y="655"/>
+    <g fill="#fff" stroke="#b75f2e" stroke-width="1"><circle cx="795" cy="620" r="9"/><circle cx="1000" cy="620" r="9"/><circle cx="1210" cy="620" r="9"/></g><g class="sheet" font-size="7" text-anchor="middle"><text x="795" y="623">VAV</text><text x="1000" y="623">VAV</text><text x="1210" y="623">VAV</text></g>
+    <!-- dimensions and callouts -->
+    <g class="dimension"><path d="M500 305v-17m828 17v-17M500 296h828m-414-5 5 5-5 5m-414-5 5-5m823 5-5 5"/><path d="M481 323h-17m17 570h-17M472 323v570m-5-285 5-5 5 5m-5 285-5-5"/></g>
+    <g class="sheetnote"><text x="894" y="291">128'-0" OVERALL</text><text x="443" y="614" transform="rotate(-90 443 614)">88'-0"</text><text x="1324" y="614">2</text><text x="1324" y="630">M-501</text><text x="505" y="935">SUPPLY DUCTWORK — SEE SCHEDULE FOR SIZES</text><text x="1060" y="935">TYP. 4-WAY CEILING DIFFUSER</text></g>
+    <!-- title block -->
+    <rect x="432" y="969" width="970" height="38" fill="#fbfcfd" stroke="#d2dade"/><line x1="1110" y1="969" x2="1110" y2="1007" class="thin"/><line x1="1252" y1="969" x2="1252" y2="1007" class="thin"/><text x="446" y="986" class="sheet" font-size="8" font-weight="700">LEVEL 2 HVAC FLOOR PLAN</text><text x="446" y="999" class="sheetnote">Scale: 1/8" = 1'-0" · Riverside Medical Pavilion · Issued for permit</text><text x="1123" y="984" class="sheetnote">DRAWING NO.</text><text x="1123" y="999" class="sheet" font-size="12" font-weight="700">M-201</text><text x="1265" y="984" class="sheetnote">REVISION / DATE</text><text x="1265" y="999" class="sheet" font-size="9" font-weight="700">A · 10/18/2026</text>
+  </g>
+  <!-- detection settings -->
+  <rect x="1525" y="126" width="395" height="994" fill="#fff"/><line x1="1525" y1="126" x2="1525" y2="1120" class="border"/>
+  <g class="ui">
+    <text x="1550" y="160" class="section">Detection settings</text><text x="1550" y="181" class="small muted">Choose how selected pages are scanned.</text>
+    <rect x="1550" y="200" width="345" height="62" rx="7" fill="#eff6f9" stroke="#d6e5eb"/><text x="1566" y="220" class="tiny muted">CATEGORY</text><text x="1566" y="244" class="body strong" fill="#2c6888">Floor Plan Tags</text><path d="M1866 227l5 5 5-5" class="icon"/>
+    <text x="1550" y="292" class="label muted">DETECTION MODEL</text><rect x="1550" y="302" width="345" height="40" rx="6" fill="#fff" stroke="#d5dfe5"/><text x="1564" y="327" class="small">HVAC Plan Tag Detector · v1.4</text><path d="M1866 317l5 5 5-5" class="icon"/>
+    <text x="1550" y="376" class="label muted">MINIMUM CONFIDENCE</text><text x="1895" y="376" text-anchor="end" class="small strong" fill="#2e6e90">72%</text><rect x="1550" y="389" width="345" height="5" rx="2.5" fill="#e4eaee"/><rect x="1550" y="389" width="248" height="5" rx="2.5" fill="#4789a7"/><circle cx="1798" cy="391.5" r="8" fill="#fff" stroke="#367c9b" stroke-width="2"/><text x="1550" y="414" class="tiny muted">Fewer results</text><text x="1895" y="414" text-anchor="end" class="tiny muted">More results</text>
+    <text x="1550" y="454" class="label muted">DETECTION OPTIONS</text>
+    <rect x="1552" y="470" width="16" height="16" rx="3" fill="#2c7897"/><path d="M1555 478l3 3 6-7" fill="none" stroke="#fff" stroke-width="1.6"/><text x="1580" y="483" class="small">Supply air devices</text>
+    <rect x="1552" y="502" width="16" height="16" rx="3" fill="#2c7897"/><path d="M1555 510l3 3 6-7" fill="none" stroke="#fff" stroke-width="1.6"/><text x="1580" y="515" class="small">Return / exhaust devices</text>
+    <rect x="1552" y="534" width="16" height="16" rx="3" fill="#fff" stroke="#9cabb4"/><text x="1580" y="547" class="small">VAV and terminal unit tags</text>
+    <rect x="1552" y="566" width="16" height="16" rx="3" fill="#2c7897"/><path d="M1555 574l3 3 6-7" fill="none" stroke="#fff" stroke-width="1.6"/><text x="1580" y="579" class="small">Keep duplicate candidates for review</text>
+    <line x1="1550" y1="605" x2="1895" y2="605" class="border"/><text x="1550" y="633" class="label muted">RUN SUMMARY</text>
+    <rect x="1550" y="646" width="345" height="77" rx="7" fill="#f7f9fa" stroke="#e0e7eb"/><text x="1566" y="671" class="small strong">3 pages selected</text><text x="1566" y="690" class="tiny muted">Pages 2, 5 and 8 · 3 sheets</text><text x="1566" y="709" class="tiny muted">Estimated run time: about 25 seconds</text>
+    <rect x="1550" y="741" width="345" height="45" rx="6" fill="#e27a37"/><path d="M1573 763h13m-6-6 6 6-6 6" fill="none" stroke="#fff" stroke-width="1.6"/><text x="1734" y="769" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">Run Floor Plan Detection</text>
+    <rect x="1550" y="803" width="345" height="84" rx="7" fill="#fff8e9" stroke="#ead8ae"/><path d="M1568 821l8 15h-16z" fill="#d7a33e"/><text x="1568" y="833" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">!</text><text x="1588" y="824" class="small strong" fill="#735d2c">No pages selected?</text><text x="1588" y="845" class="tiny" fill="#786b4c">Run Detection is disabled until at least</text><text x="1588" y="861" class="tiny" fill="#786b4c">one page checkbox is selected.</text><text x="1588" y="878" class="tiny muted">Previewing a page never selects it.</text>
+    <rect x="1550" y="907" width="345" height="104" rx="7" fill="#f5f8fa" stroke="#e0e7eb"/><text x="1566" y="931" class="tiny strong" fill="#405e70">PROCESSING INFORMATION</text><circle cx="1569" cy="951" r="2.2" fill="#4683a0"/><text x="1579" y="955" class="tiny muted">PDF pages are rendered at readable scale.</text><circle cx="1569" cy="972" r="2.2" fill="#4683a0"/><text x="1579" y="976" class="tiny muted">Original PDF and sheet references are retained.</text><circle cx="1569" cy="993" r="2.2" fill="#4683a0"/><text x="1579" y="997" class="tiny muted">Results open in a review step before saving.</text>
+    <text x="1550" y="1034" class="tiny muted">Floor Plan page choices are independent</text><text x="1550" y="1050" class="tiny muted">of Unit Plan pages.</text>
+  </g>
+  <!-- persistent footer -->
+  <rect y="1120" width="1920" height="80" fill="#fff"/><line x1="0" y1="1120" x2="1920" y2="1120" class="border"/>
+  <g class="ui"><text x="22" y="1150" class="tiny muted">DOCUMENT</text><text x="22" y="1172" class="small strong">42 PDF pages</text><line x1="161" y1="1138" x2="161" y2="1184" class="border"/><text x="185" y="1150" class="tiny muted">FLOOR PLAN DETECTION</text><text x="185" y="1172" class="small strong" fill="#2d708f">3 pages selected</text><line x1="376" y1="1138" x2="376" y2="1184" class="border"/><text x="400" y="1150" class="tiny muted">ESTIMATED PROCESSING</text><text x="400" y="1172" class="small strong">~25 sec · 3 sheets</text>
+    <text x="830" y="1166" class="tiny muted">Page 7 is open for preview and remains unchecked.</text>
+    <rect x="1587" y="1138" width="132" height="44" rx="6" fill="#fff" stroke="#d6dfe5"/><text x="1653" y="1165" text-anchor="middle" class="small strong">Back</text><rect x="1731" y="1138" width="169" height="44" rx="6" fill="#e27a37"/><text x="1815" y="1165" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">Continue</text>
+  </g>
+</svg>

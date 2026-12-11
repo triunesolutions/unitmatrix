@@ -125,10 +125,10 @@ class MovableMarkupTests(unittest.TestCase):
             encoding="utf-8")
         app = (root / "app.py").read_text(encoding="utf-8")
         self.assertIn("if(String(args.selected)!==String(id))return", component)
-        self.assertIn("emit({type:'move',id:d.id,x:(d.x+dx-ox)/scale", component)
+        self.assertIn("emit({type:'move',id:d.id,x:d.sourceX+dx/scale", component)
         self.assertIn("leader.setAttribute('x1',String(ox+Number(m.anchor_x??m.x)*scale))", component)
         self.assertIn("leader.setAttribute('x2',String(screenX))", component)
-        self.assertIn("x:(d.x+dx-ox)/scale", component)
+        self.assertIn("x:d.sourceX+dx/scale", component)
         self.assertIn("record_markup_move(store, moving_tag, center_x, center_y)", app)
         self.assertIn("restore_markup_position(target, action.get(\"previous\") or {})", app)
 

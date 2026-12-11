@@ -112,6 +112,29 @@ class SharedBuildingTests(unittest.TestCase):
         self.assertEqual(all_building_names(config),
                          ["Building 3", "Building 4", "East", "North", "South"])
 
+    def test_page_building_and_floor_totals_keep_page_and_level_relationships(self):
+        records = [tag("a1", 1, "A", x=10), tag("a2", 1, "A", x=30),
+                   tag("b1", 2, "B", x=50)]
+        records[0]["floor_level"] = records[1]["floor_level"] = "LEVEL 5"
+        records[2]["floor_level"] = "LEVEL 7"
+        config = {"1": ["Tower North", "Tower South"], "2": ["Tower East"]}
+
+        annotations = build_annotation_records(records, config)
+        by_building = {}
+        for annotation in annotations:
+            by_building[annotation["building"]] = by_building.get(annotation["building"], 0) + 1
+        by_floor = {}
+        for record in records:
+            level = record["floor_level"]
+            by_floor[level] = by_floor.get(level, 0) + 1
+
+        self.assertEqual(by_building, {"Tower North": 2, "Tower South": 2,
+                                       "Tower East": 1})
+        self.assertEqual(by_floor, {"LEVEL 5": 2, "LEVEL 7": 1})
+        self.assertEqual({row["Name"]: row["Calculated Qty"]
+                          for row in build_shared_summary(records, {}, config)},
+                         {"A": 4, "B": 1})
+
     def test_add_remove_and_clear_assignment_recalculate_without_touching_tags(self):
         records = [tag("a"), tag("b")]
         original = [dict(item) for item in records]
@@ -319,7 +342,7 @@ class SharedBuildingTests(unittest.TestCase):
         self.assertIn('visible_annotation_records(', app_source)
         self.assertIn('all_building_names(', app_source)
         self.assertIn('"building_visibility_viewer"', app_source)
-        self.assertIn('"building_visibility_review"', app_source)
+        self.assertIn('building_visibility_control("building_visibility_dock")', app_source)
         self.assertIn('name_col.markdown(f"**{building}**")', app_source)
         self.assertIn('st.session_state.setdefault("shared_building_drafts", {})', app_source)
         self.assertIn('shared_building_draft_save_', app_source)
@@ -330,8 +353,10 @@ class SharedBuildingTests(unittest.TestCase):
         self.assertNotIn('new Set(args.markers', viewer_source)
         self.assertIn('m.display_name??m.name', viewer_source)
         self.assertIn('m.color', viewer_source)
-        self.assertIn('sourceX:original.source_x??original.x', viewer_source)
-        self.assertIn('x:d.sourceX+dx', viewer_source)
+        self.assertIn('sourceX:Number(original.source_x??original.x)', viewer_source)
+        self.assertIn('sourceY:Number(original.source_y??original.y)', viewer_source)
+        self.assertIn('x:d.sourceX+dx/scale', viewer_source)
+        self.assertIn('y:d.sourceY+dy/scale', viewer_source)
         self.assertIn('"source_x":', app_source)
         self.assertIn('on_change=_navigate_review_to_shared_floor_plan', app_source)
         self.assertIn('args=(pages, page_count)', app_source)

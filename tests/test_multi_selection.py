@@ -100,7 +100,10 @@ class ViewerInteractionRegressionTests(unittest.TestCase):
         self.assertIn("zoomAt(e.deltaY<0?1.12:1/1.12", main)
         self.assertIn("view.addEventListener('pointermove'", main)
         self.assertIn("ox=drag.ox+dx;oy=drag.oy+dy", main)
-        self.assertIn("if(args.review&&!e.shiftKey)return", main)
+        self.assertIn('if (!args.review || !args.selection_enabled || event.button !== 0) return;',
+                      selection)
+        self.assertIn("if (!boxSelectMode) return;", selection)
+        self.assertIn("event.stopImmediatePropagation();", selection)
         self.assertIn("markerId:marker?.dataset.id||null", main)
         self.assertIn("type:'select',id:d.markerId", main)
         self.assertIn("document.getElementById('plus').onclick", main)

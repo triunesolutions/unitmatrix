@@ -117,9 +117,12 @@ class ReviewCropTests(unittest.TestCase):
         from pathlib import Path
 
         source = Path(__file__).resolve().parents[1].joinpath("app.py").read_text(encoding="utf-8")
-        start = source.index("def walkthrough(")
-        end = source.index("\n\nwalkthrough()", start)
-        walkthrough = source[start:end]
+        import ast
+
+        module = ast.parse(source)
+        node = next(item for item in module.body
+                    if isinstance(item, ast.FunctionDef) and item.name == "walkthrough")
+        walkthrough = "\n".join(source.splitlines()[node.lineno - 1:node.end_lineno])
         self.assertIn("visible_width, visible_height = review_view_size", walkthrough)
         self.assertIn("image_url, raster_w, raster_h = full_page", walkthrough)
         self.assertIn("markers=marker_rows", walkthrough)
@@ -159,12 +162,16 @@ class ReviewCropTests(unittest.TestCase):
 
         root = Path(__file__).resolve().parents[1]
         source = (root / "app.py").read_text(encoding="utf-8")
-        start = source.index("def walkthrough(")
-        end = source.index("\n\nwalkthrough()", start)
-        review = source[start:end]
-        viewer_start = source.index("def viewer()")
-        viewer_end = source.index("\n\nviewer()", viewer_start)
-        add_viewer = source[viewer_start:viewer_end]
+        import ast
+
+        module = ast.parse(source)
+        node = next(item for item in module.body
+                    if isinstance(item, ast.FunctionDef) and item.name == "walkthrough")
+        review = "\n".join(source.splitlines()[node.lineno - 1:node.end_lineno])
+        viewer_node = next(item for item in ast.walk(module)
+                           if isinstance(item, ast.FunctionDef) and item.name == "viewer")
+        add_viewer = "\n".join(source.splitlines()[viewer_node.lineno - 1:
+                                                       viewer_node.end_lineno])
         self.assertIn("review_page_key", review)
         self.assertIn("review_page = max(1, min(page_count", review)
         self.assertIn("st.session_state[cursor_key] = min(cursor + 1", review)

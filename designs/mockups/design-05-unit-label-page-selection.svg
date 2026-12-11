@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1200" viewBox="0 0 1920 1200" role="img" aria-labelledby="title desc">
+ <title id="title">Unit Matrix — Unit Label Page Selection</title>
+ <desc id="desc">Independent Unit Label page-selection screen. Page 18, sheet A-601, is open in the large viewer but remains unchecked. No Unit Label pages are selected, so detection is disabled. Floor Plan selections do not carry into this workflow.</desc>
+ <defs>
+  <linearGradient id="nav" x2="0" y2="1"><stop stop-color="#173852"/><stop offset="1" stop-color="#102b42"/></linearGradient>
+  <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="3" stdDeviation="7" flood-color="#18364d" flood-opacity=".12"/></filter>
+  <style>
+   .ui{font-family:Inter,"Segoe UI",Arial,sans-serif;fill:#233746}.muted{fill:#71808d}.tiny{font-size:10px}.small{font-size:12px}.body{font-size:13px}.label{font-size:10px;font-weight:700;letter-spacing:.09em}.section{font-size:15px;font-weight:700}.strong{font-weight:650}.navtext{fill:#e8f0f5;font-size:13px}.border{stroke:#dce4e9;stroke-width:1}.icon{stroke:#607687;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}.sheet{font-family:Arial,sans-serif;fill:#40545e}.room{font-size:10px;letter-spacing:.2px;fill:#65757d}
+  </style>
+ </defs>
+ <rect width="1920" height="1200" fill="#f3f6f8"/>
+ <!-- top navigation -->
+ <rect width="1920" height="60" fill="url(#nav)"/>
+ <g class="ui">
+  <rect x="20" y="14" width="31" height="31" rx="7" fill="#e27a37"/><path d="M28 36V23h4v9l7-9h5l-7 8 7 5h-6l-6-4v4z" fill="#fff"/>
+  <text x="62" y="31" fill="#fff" font-size="17" font-weight="700">UNIT MATRIX</text><text x="62" y="45" fill="#adc1d0" font-size="9" letter-spacing="1.1">HVAC TAKEOFF</text>
+  <line x1="210" y1="14" x2="210" y2="46" stroke="#ffffff33"/><path d="M231 30h17m-17 0 6-6m-6 6 6 6" stroke="#d6e2e9" fill="none" stroke-width="1.6"/><text x="260" y="35" class="navtext">Back to Floor Plan Results</text>
+  <line x1="442" y1="14" x2="442" y2="46" stroke="#ffffff33"/><text x="464" y="26" fill="#aac0cf" font-size="9" letter-spacing="1">PROJECT</text><text x="464" y="44" fill="#fff" font-size="13" font-weight="650">Riverside Medical Pavilion</text><text x="680" y="44" fill="#afc4d1" font-size="11">Job 24-0187</text>
+  <line x1="817" y1="14" x2="817" y2="46" stroke="#ffffff33"/><text x="840" y="26" fill="#aac0cf" font-size="9" letter-spacing="1">CURRENT PDF</text><text x="840" y="44" fill="#fff" font-size="13">Architectural_Set_RevA.pdf</text>
+  <circle cx="1470" cy="30" r="4" fill="#69d0a0"/><text x="1482" y="34" fill="#dbe7ed" font-size="11">Saved · synced</text>
+  <rect x="1628" y="12" width="110" height="36" rx="6" fill="#ffffff12" stroke="#8ca3b1"/><text x="1683" y="35" text-anchor="middle" fill="#edf3f6" font-size="12" font-weight="600">Save &amp; Exit</text>
+  <rect x="1750" y="12" width="152" height="36" rx="6" fill="#b9c5cc"/><text x="1826" y="35" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">Continue to Detection</text>
+ </g>
+ <!-- screen title / workflow context -->
+ <rect y="60" width="1920" height="66" fill="#fff"/><line x1="0" y1="125" x2="1920" y2="125" class="border"/>
+ <g class="ui"><text x="20" y="84" class="tiny muted">PROJECT SETUP  /  FLOOR PLAN REVIEW  /</text><text x="20" y="108" class="section">Unit Label page selection</text>
+  <rect x="360" y="76" width="229" height="36" rx="6" fill="#f5f8fa" stroke="#dce4e9"/><path d="M376 89h14l4 4h11v10h-29z" class="icon"/><text x="414" y="99" class="small strong">Architectural_Set_RevA.pdf</text><path d="M565 91l4 4 4-4" class="icon"/>
+  <rect x="603" y="78" width="169" height="31" rx="15" fill="#eef5f8"/><text x="687" y="98" text-anchor="middle" class="tiny strong" fill="#2c6888">CATEGORY · Unit Labels</text>
+  <rect x="790" y="78" width="264" height="31" rx="15" fill="#f5f7f8"/><circle cx="807" cy="94" r="4" fill="#9aabb4"/><text x="820" y="98" class="tiny muted">No Unit Label pages selected</text>
+  <text x="1071" y="98" class="tiny muted">Choose independently; Floor Plan pages were not copied.</text>
+ </g>
+ <!-- left all-pages rail -->
+ <rect x="0" y="126" width="310" height="994" fill="#fff"/><line x1="309" y1="126" x2="309" y2="1120" class="border"/>
+ <g class="ui">
+  <text x="20" y="156" class="section">PDF pages</text><text x="20" y="176" class="tiny muted">Architectural_Set_RevA.pdf · 42 pages</text>
+  <rect x="18" y="190" width="274" height="35" rx="6" fill="#fff" stroke="#d8e1e7"/><circle cx="34" cy="206" r="5" class="icon"/><path d="M38 210l5 5" class="icon"/><text x="52" y="210" class="small muted">Search sheet or title</text>
+  <text x="20" y="250" class="small strong" fill="#2d6c8a">Select All</text><text x="101" y="250" class="small muted">Clear Selection</text><text x="290" y="250" text-anchor="end" class="small strong" fill="#8c6030">0 selected</text>
+  <rect x="20" y="265" width="270" height="30" rx="5" fill="#fff8e9" stroke="#eddfbf"/><text x="32" y="284" class="tiny strong" fill="#806428">Unit Label selection is independent</text>
+  <text x="20" y="316" class="tiny muted">PAGE / SHEET</text><text x="255" y="316" text-anchor="middle" class="tiny muted">SELECT</text>
+  <!-- page 16 -->
+  <rect x="12" y="326" width="286" height="145" rx="6" fill="#fff" stroke="#e0e7eb"/><rect x="22" y="337" width="14" height="14" rx="3" fill="#fff" stroke="#9baab3"/>
+  <rect x="48" y="337" width="91" height="105" fill="#fff" stroke="#c3d0d6"/><path d="M55 345h77v73H55zM55 374h77M55 397h77M75 345v73m24-73v73" fill="none" stroke="#a1afb6" stroke-width=".7"/><path d="M59 360h17v10H59zm28 8h20v12H87zm-27 31h22v13H60z" fill="none" stroke="#829aa5" stroke-width=".8"/><text x="94" y="436" text-anchor="middle" font-size="5" fill="#607580">A-501</text>
+  <text x="151" y="354" class="small strong">Page 16</text><text x="151" y="372" class="tiny" fill="#2d6c8a">A-501</text><text x="151" y="389" class="tiny muted">Level 1 Overall Plan</text><text x="151" y="427" class="tiny muted">Not selected</text>
+  <!-- page 17 -->
+  <rect x="12" y="480" width="286" height="145" rx="6" fill="#fff" stroke="#e0e7eb"/><rect x="22" y="491" width="14" height="14" rx="3" fill="#fff" stroke="#9baab3"/>
+  <rect x="48" y="491" width="91" height="105" fill="#fff" stroke="#c3d0d6"/><path d="M55 499h77v73H55zM55 528h77M55 551h77M75 499v73m24-73v73" fill="none" stroke="#a1afb6" stroke-width=".7"/><path d="M59 514h17v10H59zm28 8h20v12H87zm-27 31h22v13H60z" fill="none" stroke="#829aa5" stroke-width=".8"/><text x="94" y="590" text-anchor="middle" font-size="5" fill="#607580">A-502</text>
+  <text x="151" y="508" class="small strong">Page 17</text><text x="151" y="526" class="tiny" fill="#2d6c8a">A-502</text><text x="151" y="543" class="tiny muted">Level 2 Overall Plan</text><text x="151" y="581" class="tiny muted">Not selected</text>
+  <!-- page 18 viewed, checkbox unchecked -->
+  <rect x="8" y="634" width="294" height="154" rx="7" fill="#eaf3f8" stroke="#4d8cac" stroke-width="1.6"/><rect x="8" y="634" width="4" height="154" rx="2" fill="#327b9c"/><rect x="22" y="646" width="14" height="14" rx="3" fill="#fff" stroke="#637f8d" stroke-width="1.3"/>
+  <rect x="48" y="646" width="91" height="105" fill="#fff" stroke="#7fa8bc"/><path d="M55 654h77v73H55zM55 683h77M55 706h77M75 654v73m24-73v73" fill="none" stroke="#9aaab2" stroke-width=".7"/><path d="M59 669h17v10H59zm28 8h20v12H87zm-27 31h22v13H60z" fill="none" stroke="#829aa5" stroke-width=".8"/><text x="94" y="745" text-anchor="middle" font-size="5" fill="#607580">A-601</text>
+  <text x="151" y="663" class="small strong">Page 18</text><text x="151" y="681" class="tiny" fill="#2d6c8a">A-601</text><text x="151" y="698" class="tiny muted">Typical Unit Plans</text><rect x="151" y="710" width="57" height="18" rx="9" fill="#dcecf4"/><text x="179" y="723" text-anchor="middle" font-size="9" fill="#286b8b">Viewing</text><text x="151" y="753" class="tiny" fill="#536b79">Not selected for detection</text>
+  <!-- page 19 -->
+  <rect x="12" y="797" width="286" height="145" rx="6" fill="#fff" stroke="#e0e7eb"/><rect x="22" y="808" width="14" height="14" rx="3" fill="#fff" stroke="#9baab3"/>
+  <rect x="48" y="808" width="91" height="105" fill="#fff" stroke="#c3d0d6"/><path d="M55 816h77v73H55zM55 845h77M55 868h77M75 816v73m24-73v73" fill="none" stroke="#a1afb6" stroke-width=".7"/><path d="M59 831h17v10H59zm28 8h20v12H87zm-27 31h22v13H60z" fill="none" stroke="#829aa5" stroke-width=".8"/><text x="94" y="907" text-anchor="middle" font-size="5" fill="#607580">A-602</text>
+  <text x="151" y="825" class="small strong">Page 19</text><text x="151" y="843" class="tiny" fill="#2d6c8a">A-602</text><text x="151" y="860" class="tiny muted">Accessible Unit Plans</text><text x="151" y="898" class="tiny muted">Not selected</text>
+  <rect x="20" y="961" width="270" height="104" rx="7" fill="#f5f8fa" stroke="#dce6eb"/><text x="34" y="984" class="tiny strong" fill="#405e70">SELECTION RULE</text><text x="34" y="1005" class="tiny muted">Thumbnail click opens a page preview.</text><text x="34" y="1022" class="tiny muted">Checkbox click changes detection selection.</text><text x="34" y="1046" class="tiny muted">No Floor Plan choices are copied here.</text>
+ </g>
+ <!-- large PDF viewer -->
+ <rect x="310" y="126" width="1215" height="994" fill="#e9eef1"/><rect x="310" y="126" width="1215" height="50" fill="#fff"/><line x1="310" y1="175" x2="1525" y2="175" class="border"/>
+ <g class="ui">
+  <text x="330" y="147" class="tiny muted">VIEWING PAGE</text><text x="330" y="165" class="small strong">18 of 42 · A-601</text><line x1="437" y1="137" x2="437" y2="165" class="border"/>
+  <rect x="451" y="136" width="31" height="29" rx="4" fill="#f5f8fa" stroke="#dce4e9"/><path d="M471 150h-10m0 0 4-4m-4 4 4 4" class="icon"/><rect x="486" y="136" width="31" height="29" rx="4" fill="#f5f8fa" stroke="#dce4e9"/><path d="M496 150h10m0 0-4-4m4 4-4 4" class="icon"/>
+  <rect x="529" y="136" width="32" height="29" rx="4" fill="#f5f8fa" stroke="#dce4e9"/><text x="545" y="156" text-anchor="middle" class="body">−</text><rect x="565" y="136" width="56" height="29" rx="4" fill="#fff" stroke="#dce4e9"/><text x="593" y="155" text-anchor="middle" class="tiny strong">76%</text><rect x="625" y="136" width="32" height="29" rx="4" fill="#f5f8fa" stroke="#dce4e9"/><text x="641" y="156" text-anchor="middle" class="body">+</text>
+  <rect x="669" y="136" width="78" height="29" rx="4" fill="#f5f8fa" stroke="#dce4e9"/><text x="708" y="155" text-anchor="middle" class="tiny">Fit Page</text><rect x="753" y="136" width="83" height="29" rx="4" fill="#f5f8fa" stroke="#dce4e9"/><text x="794" y="155" text-anchor="middle" class="tiny">Fit Width</text><rect x="843" y="136" width="74" height="29" rx="4" fill="#eaf2f7"/><path d="M858 155v-12h13v12m-16 0h19" class="icon"/><text x="891" y="155" class="tiny">Pan</text>
+  <rect x="927" y="136" width="74" height="29" rx="4" fill="#f5f8fa" stroke="#dce4e9"/><path d="M943 145a8 8 0 1 1-2 10m0 0v-5m0 5h5" class="icon"/><text x="977" y="155" text-anchor="middle" class="tiny">Rotate</text><text x="1020" y="155" class="tiny muted">Drag to pan · scroll to zoom</text>
+  <!-- drawing sheet with multiple unit plans -->
+  <rect x="342" y="190" width="1150" height="855" rx="5" fill="#dfe6ea"/><g filter="url(#shadow)"><rect x="390" y="203" width="1054" height="828" fill="#fff" stroke="#c4cfd5"/></g>
+  <text x="420" y="232" class="sheet" font-size="10" font-weight="700" letter-spacing="1.1">RIVERSIDE MEDICAL PAVILION · UNIT PLAN SERIES</text><text x="1410" y="232" text-anchor="end" class="sheet" font-size="8">ARCHITECTURAL · REV A</text>
+  <rect x="420" y="250" width="984" height="701" fill="#fff" stroke="#d2dade"/>
+  <!-- six plan modules, each caption is a unit label candidate -->
+  <g fill="none" stroke="#526a75" stroke-width="1.5">
+   <path d="M455 284h270v224H455zM455 284h270M455 508h270M455 284v224M725 284v224M500 284v82h-45m45 0h225M500 366v142M590 284v88M590 366v142M660 284v88M660 366v142"/>
+   <path d="M770 284h270v224H770zM770 284h270M770 508h270M770 284v224M1040 284v224M815 284v82h-45m45 0h225M815 366v142M905 284v88M905 366v142M975 284v88M975 366v142"/>
+   <path d="M1085 284h270v224M1085 284h270M1085 508h270M1085 284v224M1130 284v82h-45m45 0h225M1130 366v142M1220 284v88M1220 366v142M1290 284v88M1290 366v142"/>
+   <path d="M455 552h270v224H455zM455 552h270M455 776h270M455 552v224M725 552v224M500 552v82h-45m45 0h225M500 634v142M590 552v82M590 634v142M660 552v82M660 634v142"/>
+   <path d="M770 552h270v224H770zM770 552h270M770 776h270M770 552v224M1040 552v224M815 552v82h-45m45 0h225M815 634v142M905 552v82M905 634v142M975 552v82M975 634v142"/>
+   <path d="M1085 552h270v224M1085 552h270M1085 776h270M1085 552v224M1130 552v82h-45m45 0h225M1130 634v142M1220 552v82M1220 634v142M1290 552v82M1290 634v142"/>
+  </g>
+  <!-- interior fixtures and room labels -->
+  <g fill="none" stroke="#a2b0b7" stroke-width=".8"><rect x="476" y="300" width="58" height="30"/><rect x="538" y="300" width="55" height="30"/><rect x="612" y="305" width="90" height="30"/><rect x="476" y="394" width="58" height="35"/><rect x="610" y="394" width="92" height="35"/><path d="M548 385h68v40m-68-40v40M625 438h70m-218 43h230M790 300h58v30m5-30h55v30m18 1h90v32M790 394h60v35m30 0h80v-35m-195 87h230M1105 300h70v32m6-32h65v32m15-32h75v32m-224 62h55v38m35-38h83v38m-170 61h230M476 569h58v31m5-31h55v31m18-28h90v31m-226 62h63v35m72-35h90v35m-226 61h230M790 569h62v31m10-31h61v31m15-28h90v31m-228 62h60v35m30-35h96v35m-228 61h230M1105 569h62v31m10-31h62v31m14-31h79v31m-225 62h56v35m30-35h90v35m-225 61h230"/></g>
+  <g class="room" text-anchor="middle"><text x="590" y="474">UNIT 1A</text><text x="905" y="474">UNIT 1B</text><text x="1220" y="474">UNIT 2A</text><text x="590" y="742">UNIT 2B</text><text x="905" y="742">UNIT 2C</text><text x="1220" y="742">UNIT 3A</text></g>
+  <!-- numbered unit-label callouts beneath each plan -->
+  <g font-family="Arial,sans-serif" text-anchor="middle"><rect x="455" y="791" width="270" height="69" fill="#f7f9fa" stroke="#d6dfe4"/><rect x="770" y="791" width="270" height="69" fill="#f7f9fa" stroke="#d6dfe4"/><rect x="1085" y="791" width="270" height="69" fill="#f7f9fa" stroke="#d6dfe4"/><rect x="455" y="870" width="270" height="62" fill="#f7f9fa" stroke="#d6dfe4"/><rect x="770" y="870" width="270" height="62" fill="#f7f9fa" stroke="#d6dfe4"/><rect x="1085" y="870" width="270" height="62" fill="#f7f9fa" stroke="#d6dfe4"/>
+   <text x="590" y="812" class="sheet" font-size="8">UNIT TYPE</text><text x="590" y="836" class="sheet" font-size="15" font-weight="700">A1.2 · 1 BED</text><text x="905" y="812" class="sheet" font-size="8">UNIT TYPE</text><text x="905" y="836" class="sheet" font-size="15" font-weight="700">A2.1 · 2 BED</text><text x="1220" y="812" class="sheet" font-size="8">UNIT TYPE</text><text x="1220" y="836" class="sheet" font-size="15" font-weight="700">B1.0 · 1 BED</text>
+   <text x="590" y="891" class="sheet" font-size="8">UNIT TYPE</text><text x="590" y="915" class="sheet" font-size="15" font-weight="700">B2.2 · 2 BED</text><text x="905" y="891" class="sheet" font-size="8">UNIT TYPE</text><text x="905" y="915" class="sheet" font-size="15" font-weight="700">C1.1 · 1 BED</text><text x="1220" y="891" class="sheet" font-size="8">UNIT TYPE</text><text x="1220" y="915" class="sheet" font-size="15" font-weight="700">C2.0 · 2 BED</text></g>
+  <rect x="420" y="965" width="984" height="42" fill="#fbfcfd" stroke="#d2dade"/><line x1="1127" y1="965" x2="1127" y2="1007" stroke="#cbd6dc"/><line x1="1265" y1="965" x2="1265" y2="1007" stroke="#cbd6dc"/><text x="436" y="983" class="sheet" font-size="8" font-weight="700">TYPICAL UNIT PLANS · LEVELS 1–3</text><text x="436" y="998" font-size="7" fill="#71808a">Scale varies · Refer to enlarged plans and unit schedule</text><text x="1140" y="982" font-size="7" fill="#71808a">SHEET NO.</text><text x="1140" y="998" class="sheet" font-size="11" font-weight="700">A-601</text><text x="1278" y="982" font-size="7" fill="#71808a">PAGE</text><text x="1278" y="998" class="sheet" font-size="11" font-weight="700">18</text>
+ </g>
+ <!-- right detection settings panel -->
+ <rect x="1525" y="126" width="395" height="994" fill="#fff"/><line x1="1525" y1="126" x2="1525" y2="1120" class="border"/>
+ <g class="ui">
+  <text x="1550" y="160" class="section">Unit Label detection</text><text x="1550" y="181" class="small muted">Select unit-plan sheets to scan.</text>
+  <rect x="1550" y="200" width="345" height="62" rx="7" fill="#eff6f9" stroke="#d6e5eb"/><text x="1566" y="220" class="tiny muted">DETECTION CATEGORY</text><text x="1566" y="244" class="body strong" fill="#2c6888">Unit Labels</text><path d="M1866 227l5 5 5-5" class="icon"/>
+  <text x="1550" y="292" class="label muted">DETECTION MODEL</text><rect x="1550" y="302" width="345" height="40" rx="6" fill="#fff" stroke="#d5dfe5"/><text x="1564" y="327" class="small">Unit Plan Label Detector · v1.2</text><path d="M1866 317l5 5 5-5" class="icon"/>
+  <text x="1550" y="376" class="label muted">MINIMUM CONFIDENCE</text><text x="1895" y="376" text-anchor="end" class="small strong" fill="#2e6e90">70%</text><rect x="1550" y="389" width="345" height="5" rx="2.5" fill="#e4eaee"/><rect x="1550" y="389" width="241" height="5" rx="2.5" fill="#4789a7"/><circle cx="1791" cy="391.5" r="8" fill="#fff" stroke="#367c9b" stroke-width="2"/><text x="1550" y="414" class="tiny muted">Fewer results</text><text x="1895" y="414" text-anchor="end" class="tiny muted">More results</text>
+  <text x="1550" y="454" class="label muted">DETECTION OPTIONS</text>
+  <rect x="1552" y="470" width="16" height="16" rx="3" fill="#2c7897"/><path d="M1555 478l3 3 6-7" fill="none" stroke="#fff" stroke-width="1.6"/><text x="1580" y="483" class="small">Detect unit type labels</text>
+  <rect x="1552" y="502" width="16" height="16" rx="3" fill="#2c7897"/><path d="M1555 510l3 3 6-7" fill="none" stroke="#fff" stroke-width="1.6"/><text x="1580" y="515" class="small">Capture unit numbers when present</text>
+  <rect x="1552" y="534" width="16" height="16" rx="3" fill="#fff" stroke="#9cabb4"/><text x="1580" y="547" class="small">Include room-level unit tags</text>
+  <rect x="1552" y="566" width="16" height="16" rx="3" fill="#2c7897"/><path d="M1555 574l3 3 6-7" fill="none" stroke="#fff" stroke-width="1.6"/><text x="1580" y="579" class="small">Keep uncertain labels for review</text>
+  <line x1="1550" y1="605" x2="1895" y2="605" class="border"/><text x="1550" y="633" class="label muted">RUN SUMMARY</text>
+  <rect x="1550" y="646" width="345" height="72" rx="7" fill="#f7f9fa" stroke="#e0e7eb"/><text x="1566" y="671" class="small strong">0 Unit Label pages selected</text><text x="1566" y="693" class="tiny muted">Choose page checkboxes to enable detection.</text><text x="1566" y="709" class="tiny muted">Floor Plan page choices remain separate.</text>
+  <rect x="1550" y="737" width="345" height="45" rx="6" fill="#b9c5cc"/><path d="M1574 759h13m-6-6 6 6-6 6" fill="none" stroke="#fff" stroke-width="1.6"/><text x="1735" y="765" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">Run Unit Label Detection</text>
+  <rect x="1550" y="798" width="345" height="100" rx="7" fill="#fff8e9" stroke="#ead8ae"/><path d="M1568 817l8 15h-16z" fill="#d7a33e"/><text x="1568" y="829" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">!</text><text x="1588" y="821" class="small strong" fill="#735d2c">Select at least one page</text><text x="1588" y="843" class="tiny" fill="#786b4c">No pages are selected for Unit Label</text><text x="1588" y="859" class="tiny" fill="#786b4c">detection. Viewing a page does not select it.</text><text x="1588" y="881" class="tiny muted">Page 18 is open but remains unchecked.</text>
+  <rect x="1550" y="916" width="345" height="91" rx="7" fill="#f5f8fa" stroke="#e0e7eb"/><text x="1566" y="940" class="tiny strong" fill="#405e70">UNIT LABEL WORKFLOW</text><circle cx="1569" cy="960" r="2.2" fill="#4683a0"/><text x="1579" y="964" class="tiny muted">Selection is saved independently per category.</text><circle cx="1569" cy="982" r="2.2" fill="#4683a0"/><text x="1579" y="986" class="tiny muted">Detection results open in a separate review step.</text>
+  <text x="1550" y="1044" class="tiny muted">This selection will not change Floor Plan pages.</text>
+ </g>
+ <!-- footer -->
+ <rect y="1120" width="1920" height="80" fill="#fff"/><line x1="0" y1="1120" x2="1920" y2="1120" class="border"/>
+ <g class="ui"><text x="22" y="1150" class="tiny muted">DOCUMENT</text><text x="22" y="1172" class="small strong">42 PDF pages</text><line x1="161" y1="1138" x2="161" y2="1184" class="border"/><text x="185" y="1150" class="tiny muted">UNIT LABEL SELECTION</text><text x="185" y="1172" class="small strong" fill="#8b681d">0 pages selected</text><line x1="384" y1="1138" x2="384" y2="1184" class="border"/><text x="408" y="1150" class="tiny muted">CURRENT PREVIEW</text><text x="408" y="1172" class="small strong">Page 18 · A-601</text><text x="855" y="1167" class="tiny muted">Preview page remains separate from the detection selection.</text>
+  <rect x="1587" y="1138" width="132" height="44" rx="6" fill="#fff" stroke="#d6dfe5"/><text x="1653" y="1165" text-anchor="middle" class="small strong">Back</text><rect x="1731" y="1138" width="169" height="44" rx="6" fill="#b9c5cc"/><text x="1815" y="1165" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">Continue</text>
+ </g>
+</svg>

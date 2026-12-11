@@ -5,3 +5,49 @@ venv/
 .streamlit/secrets.toml
 *.pdf
 *.xlsx
+
+# Python environment and cache
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node dependencies and build
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Backup files
+*.bak
+*.backup*
+*_backup.py
+backups/
+
+# Temporary audit and diagnostic files
+artifacts/
+jade_audit/
+pdf-render-diagnostics-*/
+
+# Backup files
+app_backup*.py
+*_backup.py
+*.bak
+*.backup*
+backups/
+
+# Temporary screenshots and audit images
+audit_pages.png
+jade_*.png
+unit_audit_*.png
+wayfinder_page_*.png
+whistler_page_*.png
+step2-app-landing.png
+
+# Generated TypeScript cache
+frontend/tsconfig.tsbuildinfo
